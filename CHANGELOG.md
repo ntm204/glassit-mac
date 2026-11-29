@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-11-29
+
+- Use the public GitHub raw URL for the Marketplace preview image.
+
+
 ## 0.1.2 — 2026-11-29
 
 - Watch runtime settings for immediate opacity updates instead of waiting for the one-second poll.

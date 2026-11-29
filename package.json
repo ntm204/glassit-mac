@@ -1,0 +1,124 @@
+{
+  "name": "glassit-mac",
+  "displayName": "GlassIt Mac",
+  "description": "Independent macOS port of the GlassIt workflow. Whole-window transparency with reversible app patch.",
+  "version": "0.1.2",
+  "publisher": "tuanminhit",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "main": "./src/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "package": "python3 scripts/package.py",
+    "package:vsce": "npx @vscode/vsce package --no-dependencies --allow-missing-repository"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "glassitMac.enable",
+        "title": "GlassIt Mac: Enable"
+      },
+      {
+        "command": "glassitMac.disable",
+        "title": "GlassIt Mac: Disable and Restore App"
+      },
+      {
+        "command": "glassitMac.increase",
+        "title": "GlassIt Mac: Increase Transparency"
+      },
+      {
+        "command": "glassitMac.decrease",
+        "title": "GlassIt Mac: Decrease Transparency"
+      },
+      {
+        "command": "glassitMac.reset",
+        "title": "GlassIt Mac: Reset to Opaque"
+      },
+      {
+        "command": "glassitMac.status",
+        "title": "GlassIt Mac: Show Status"
+      },
+      {
+        "command": "glassitMac.setOpacity",
+        "title": "GlassIt Mac: Set Opacity\u2026"
+      },
+      {
+        "command": "glassitMac.presets",
+        "title": "GlassIt Mac: Choose Opacity Preset"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "glassitMac.increase",
+        "key": "ctrl+alt+z",
+        "mac": "cmd+alt+z",
+        "when": "isMac"
+      },
+      {
+        "command": "glassitMac.decrease",
+        "key": "ctrl+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "isMac"
+      },
+      {
+        "command": "glassitMac.reset",
+        "key": "ctrl+alt+x",
+        "mac": "cmd+alt+x",
+        "when": "isMac"
+      }
+    ],
+    "configuration": {
+      "title": "GlassIt Mac",
+      "properties": {
+        "glassitMac.alpha": {
+          "type": "integer",
+          "default": 235,
+          "minimum": 80,
+          "maximum": 255,
+          "scope": "application",
+          "description": "Whole-window opacity: 255 is opaque. Text also becomes translucent."
+        },
+        "glassitMac.step": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 30,
+          "scope": "application"
+        },
+        "glassitMac.showStatus": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  "preview": true,
+  "icon": "assets/icon.png",
+  "author": "Tuan Minh",
+  "keywords": [
+    "macos",
+    "transparency",
+    "opacity",
+    "glass",
+    "glassit"
+  ],
+  "galleryBanner": {
+    "color": "#f2f4ec",
+    "theme": "light"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ntm204/glassit-mac"
+  }
+}

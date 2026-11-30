@@ -26,7 +26,15 @@ function target(appRoot) {
   return file;
 }
 
-function install(appRoot, storage, runtimeSource) {
+function refreshRuntime(storage, runtimeSource) {
+  const runtime = path.join(storage, 'runtime.cjs');
+  const source = fs.readFileSync(runtimeSource, 'utf8');
+  if (fs.existsSync(runtime) && fs.readFileSync(runtime, 'utf8') === source) return false;
+  atomicWrite(runtime, source);
+  return true;
+}
+
+function install(appRoot, storage, runtimeSource, { existingOnly = false } = {}) {
   const file = target(appRoot);
   let original = fs.readFileSync(file, 'utf8');
   const manifestFile = path.join(storage, 'patch.json');
@@ -43,23 +51,22 @@ function install(appRoot, storage, runtimeSource) {
       if (manifest.file !== file || manifest.patchedHash !== hash(original)) {
         throw new Error('Existing patch differs from its recorded version. Disable it before reinstalling.');
       }
-      return false;
+      return refreshRuntime(storage, runtimeSource);
     }
   }
+  if (existingOnly) return false;
   if (original.includes('GLASSIT_MAC_') || /glassy|vscode-vibrancy|diffuse/i.test(original)) {
     throw new Error('Another transparency patch or incomplete GlassIt patch was found. Remove it first.');
   }
   // Check app permissions before creating any patch records.
   fs.accessSync(path.dirname(file), fs.constants.W_OK);
   fs.accessSync(file, fs.constants.W_OK);
-  const runtime = path.join(storage, 'runtime.cjs');
-  const runtimeCode = fs.readFileSync(runtimeSource, 'utf8');
   // Runs in the Electron main process, never in the extension host.
   const block = blockFor(storage);
   const patched = original + block;
   const backup = path.join(storage, 'main-' + hash(original) + '.backup');
   if (!fs.existsSync(backup)) atomicWrite(backup, original);
-  atomicWrite(runtime, runtimeCode);
+  refreshRuntime(storage, runtimeSource);
   atomicWrite(manifestFile, JSON.stringify({ file, backup, originalHash: hash(original), patchedHash: hash(patched), block }, null, 2));
   atomicWrite(file, patched, fs.statSync(file).mode & 0o777);
   return true;

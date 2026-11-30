@@ -24,6 +24,20 @@ test('install is idempotent; disable restores exact original bytes', t => {
   assert.deepEqual(fs.readFileSync(f.file),before);
   assert.equal(remove(f.storage),false);
 });
+test('upgrading an installed runtime keeps the bootstrap and backup intact', t => {
+  const f = fixture(t);
+  const upgrade = path.join(f.app, 'new-runtime.cjs');
+  fs.writeFileSync(upgrade, 'exports.start = () => {};');
+  assert.equal(install(f.app, f.storage, upgrade, { existingOnly: true }), false);
+  install(f.app, f.storage, f.source);
+  const bootstrap = fs.readFileSync(f.file);
+  const manifest = fs.readFileSync(path.join(f.storage, 'patch.json'));
+  assert.equal(install(f.app, f.storage, upgrade, { existingOnly: true }), true);
+  assert.equal(install(f.app, f.storage, upgrade, { existingOnly: true }), false);
+  assert.deepEqual(fs.readFileSync(path.join(f.storage, 'runtime.cjs')), fs.readFileSync(upgrade));
+  assert.deepEqual(fs.readFileSync(f.file), bootstrap);
+  assert.deepEqual(fs.readFileSync(path.join(f.storage, 'patch.json')), manifest);
+});
 test('will not overwrite app changes made by another tool', t => {
   const f=fixture(t); install(f.app,f.storage,f.source);
   fs.appendFileSync(f.file,'// another change');
@@ -84,7 +98,8 @@ test('migration refuses an altered local bootstrap', t => {
 test('runtime changes only workbench windows and resets when config disappears', async t => {
   if (process.platform !== 'darwin') return t.skip('macOS runtime');
   const { EventEmitter } = require('node:events');
-  const { start } = require('../src/runtime.cjs');
+  const { start, SIGNAL_FILE } = require('../src/runtime.cjs');
+  const { atomicWrite } = require('../src/patcher.cjs');
   const f=fixture(t), file=path.join(f.app,'state.json');
   fs.writeFileSync(file,JSON.stringify({enabled:true,alpha:200,updatedAt:Date.now()}));
   const app=new EventEmitter(); app.whenReady=()=>Promise.resolve();
@@ -97,6 +112,15 @@ test('runtime changes only workbench windows and resets when config disappears',
   await new Promise(resolve=>setTimeout(resolve,220));
   assert.ok(Math.abs(editor.opacity-200/255)<0.002);
   assert.equal(devtools.opacity,1);
+  let updateTimer;
+  const signalled = new Promise((resolve, reject) => {
+    updateTimer = setTimeout(() => reject(new Error('No opacity update from file notification')), 600);
+    editor.setOpacity = value => { editor.opacity = value; resolve(value); };
+  });
+  atomicWrite(file, JSON.stringify({enabled:true,alpha:198,updatedAt:Date.now()}));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  try { assert.equal(await signalled, 198 / 255); }
+  finally { clearTimeout(updateTimer); }
   fs.unlinkSync(file);
   await new Promise(resolve=>setTimeout(resolve,1300));
   assert.ok(Math.abs(editor.opacity-1)<0.002);

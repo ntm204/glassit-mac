@@ -2,7 +2,7 @@
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
   "description": "Fine-step macOS window transparency and wallpaper glass for Visual Studio Code.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {
@@ -68,6 +68,10 @@
       {
         "command": "glassitMac.setGlassOpacity",
         "title": "GlassIt Mac: Set Glass Surface Opacity…"
+      },
+      {
+        "command": "glassitMac.glassStyle",
+        "title": "GlassIt Mac: Choose Glass Style"
       }
     ],
     "keybindings": [
@@ -122,7 +126,7 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "Local image used by Wallpaper Glass."
+          "description": "Local image used by Wallpaper Glass. Use Choose Wallpaper to select an image without editing Settings."
         },
         "glassitMac.glassOpacity": {
           "type": "number",
@@ -131,6 +135,14 @@
           "maximum": 0.95,
           "scope": "application",
           "description": "Opacity of translucent surfaces over the wallpaper."
+        },
+        "glassitMac.glassBlur": {
+          "type": "integer",
+          "default": 12,
+          "minimum": 0,
+          "maximum": 24,
+          "scope": "application",
+          "description": "Blur radius in pixels for the Wallpaper Glass image."
         }
       }
     }

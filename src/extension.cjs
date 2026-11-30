@@ -2,34 +2,50 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const patcher = require('./patcher.cjs');
+const { wallpaperType, SIGNAL_FILE } = require('./runtime.cjs');
 let heartbeat;
 
 function activate(context) {
   if (process.platform !== 'darwin') return;
   const storage = context.globalStorageUri.fsPath;
   const configFile = path.join(storage, 'runtime.json');
+  const signalFile = path.join(storage, SIGNAL_FILE);
+  const runtimeSource = path.join(__dirname, 'runtime.cjs');
   let enabled = context.globalState.get('enabled', false);
   const config = () => vscode.workspace.getConfiguration('glassitMac');
   const output = vscode.window.createOutputChannel('GlassIt Mac');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 10);
   status.command = 'glassitMac.status';
-  const write = explicit => {
-    // Share the switch between VS Code windows. A stale host cannot re-enable it.
-    if (typeof explicit === 'boolean') enabled = explicit;
-    else {
-      try { enabled = JSON.parse(fs.readFileSync(configFile, 'utf8')).enabled === true; }
-      catch { /* first activation uses persisted state */ }
-    }
-    patcher.atomicWrite(configFile, JSON.stringify({
-      enabled,
+  const read = () => {
+    let previous;
+    try { previous = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch {}
+    const configured = {
       alpha: config().get('alpha', 235),
       wallpaperEnabled: config().get('wallpaperEnabled', false),
       wallpaperPath: config().get('wallpaperPath', ''),
       glassOpacity: config().get('glassOpacity', 0.72),
+      glassBlur: config().get('glassBlur', 12),
+    };
+    // Commands keep local overrides; changing a setting takes precedence for that field.
+    const values = { ...configured };
+    for (const [key, value] of Object.entries(configured)) {
+      if (previous?.configured?.[key] === value && typeof previous[key] === typeof value) {
+        values[key] = previous[key];
+      }
+    }
+    return { enabled: previous?.enabled ?? enabled, ...values, configured, wallpaperRevision: previous?.wallpaperRevision };
+  };
+  const write = (changes = {}, current = read()) => {
+    const state = { ...current, ...changes };
+    patcher.atomicWrite(configFile, JSON.stringify({
+      ...state,
       updatedAt: Date.now(),
     }));
-    status.text = enabled ? `$(color-mode) Glass ${config().get('alpha', 235)}/255` : '$(color-mode) Glass off';
-    status.tooltip = 'GlassIt Mac — whole-window transparency';
+    try { fs.writeFileSync(signalFile, '1', { mode: 0o600 }); }
+    catch (error) { output.appendLine(`Runtime signal: ${error.message}`); }
+    enabled = state.enabled;
+    status.text = enabled ? `$(color-mode) Glass ${state.alpha}/255` : '$(color-mode) Glass off';
+    status.tooltip = state.wallpaperEnabled ? 'GlassIt Mac · Wallpaper Glass on' : 'GlassIt Mac';
     if (config().get('showStatus', true)) status.show(); else status.hide();
   };
   const safe = fn => async () => {
@@ -43,32 +59,37 @@ function activate(context) {
     const conflicts = ['illixion.vscode-vibrancy-continued', 'optimistengineer.glassy', 'krakjn.diffuse'];
     const found = conflicts.find(id => vscode.extensions.getExtension(id));
     if (found) throw new Error(`Disable and uninstall ${found} before enabling GlassIt Mac.`);
-    const installed = patcher.install(vscode.env.appRoot, storage, path.join(context.extensionPath, 'src/runtime.cjs'));
+    const installed = patcher.install(vscode.env.appRoot, storage, runtimeSource);
     enabled = true;
     await context.globalState.update('enabled', true);
-    write(true);
+    write({ enabled: true });
     vscode.window.showInformationMessage(installed
       ? 'GlassIt Mac installed. Save your work, quit VS Code with Cmd+Q, then reopen it. Reload Window is not enough.'
       : 'GlassIt Mac enabled. If the app has not restarted since installation, quit with Cmd+Q and reopen.');
   });
   register('disable', async () => {
-    enabled = false; write(false);
+    enabled = false;
+    write({ enabled: false });
     await context.globalState.update('enabled', false);
     const removed = patcher.remove(storage);
     vscode.window.showInformationMessage(removed
       ? 'Opacity restored; app patch removed. Quit and reopen VS Code to unload the runtime.'
       : 'GlassIt Mac is off.');
   });
-  const adjust = async alpha => {
-    await config().update('alpha', Math.max(80, Math.min(255, Math.round(alpha))), vscode.ConfigurationTarget.Global);
-    write();
-    if (!enabled) vscode.window.showInformationMessage('Run GlassIt Mac: Enable first.');
+  const adjust = (value, relative = false) => {
+    const current = read();
+    if (!current.enabled) {
+      vscode.window.showInformationMessage('Run GlassIt Mac: Enable first.');
+      return;
+    }
+    const alpha = Math.max(80, Math.min(255, Math.round(relative ? current.alpha + value : value)));
+    if (alpha !== current.alpha) write({ alpha }, current);
   };
-  register('increase', () => adjust(config().get('alpha',235) - config().get('step',5)));
-  register('decrease', () => adjust(config().get('alpha',235) + config().get('step',5)));
+  register('increase', () => adjust(-config().get('step', 2), true));
+  register('decrease', () => adjust(config().get('step', 2), true));
   register('reset', () => adjust(255));
   register('setOpacity', async () => {
-    const current = config().get('alpha',235);
+    const current = read().alpha;
     const input = await vscode.window.showInputBox({
       title: 'Set GlassIt Mac window opacity',
       prompt: 'Enter 80–255. Lower values make the whole window, including text, more transparent.',
@@ -96,25 +117,26 @@ function activate(context) {
       filters: { Images: ['png', 'jpg', 'jpeg', 'webp'] },
     });
     if (!selected?.[0]) return;
-    await config().update('wallpaperPath', selected[0].fsPath, vscode.ConfigurationTarget.Global);
-    await config().update('wallpaperEnabled', true, vscode.ConfigurationTarget.Global);
-    write();
+    const wallpaperPath = selected[0].fsPath;
+    wallpaperType(wallpaperPath);
+    write({ wallpaperPath, wallpaperEnabled: true, wallpaperRevision: Date.now() });
     vscode.window.showInformationMessage(enabled
       ? 'Wallpaper Glass enabled.'
       : 'Wallpaper saved. Run GlassIt Mac: Enable, then restart VS Code to apply it.');
   });
   register('toggleWallpaper', async () => {
-    const next = !config().get('wallpaperEnabled', false);
-    if (next && !config().get('wallpaperPath', '')) {
+    const current = read();
+    const next = !current.wallpaperEnabled;
+    if (next && !current.wallpaperPath) {
       vscode.window.showInformationMessage('Choose an image first with GlassIt Mac: Choose Wallpaper.');
       return;
     }
-    await config().update('wallpaperEnabled', next, vscode.ConfigurationTarget.Global);
-    write();
+    if (next) wallpaperType(current.wallpaperPath);
+    write({ wallpaperEnabled: next }, current);
     vscode.window.showInformationMessage(next ? 'Wallpaper Glass enabled.' : 'Wallpaper Glass disabled.');
   });
   register('setGlassOpacity', async () => {
-    const current = Math.round(config().get('glassOpacity', 0.72) * 100);
+    const current = Math.round(read().glassOpacity * 100);
     const input = await vscode.window.showInputBox({
       title: 'Set Wallpaper Glass surface opacity',
       prompt: 'Enter 10–95%. Lower values show more of the wallpaper.',
@@ -123,12 +145,22 @@ function activate(context) {
         ? undefined : 'Enter a whole number from 10 to 95.',
     });
     if (input !== undefined) {
-      await config().update('glassOpacity', Number(input) / 100, vscode.ConfigurationTarget.Global);
-      write();
+      write({ glassOpacity: Number(input) / 100 });
     }
   });
+  register('glassStyle', async () => {
+    const styles = [
+      { label: 'Clear', description: 'No blur', blur: 0 },
+      { label: 'Frosted', description: '12 px blur', blur: 12 },
+      { label: 'Soft', description: '24 px blur', blur: 24 },
+    ];
+    const selected = await vscode.window.showQuickPick(styles, { title: 'Choose Wallpaper Glass style' });
+    if (selected) write({ glassBlur: selected.blur });
+  });
   register('status', () => {
-    output.appendLine(JSON.stringify({ enabled, alpha: config().get('alpha'), appRoot: vscode.env.appRoot,
+    const state = read();
+    output.appendLine(JSON.stringify({ version: context.extension.packageJSON.version, enabled: state.enabled,
+      alpha: state.alpha, wallpaperEnabled: state.wallpaperEnabled, glassBlur: state.glassBlur, appRoot: vscode.env.appRoot,
       patchRecorded: fs.existsSync(path.join(storage,'patch.json')), storage }, null, 2));
     output.show();
   });
@@ -136,15 +168,20 @@ function activate(context) {
     if (event.affectsConfiguration('glassitMac')) safe(write)();
   }));
   // An app update removes the bootstrap. Do not silently patch a new version.
-  if (enabled) {
+  if (read().enabled) {
     try {
       if (!fs.readFileSync(path.join(vscode.env.appRoot,'out/main.js'),'utf8').includes(patcher.START)) {
         enabled = false;
         context.globalState.update('enabled', false);
-        write(false);
+        write({ enabled: false });
         vscode.window.showInformationMessage('VS Code changed. Run GlassIt Mac: Enable to reapply the patch.');
+      } else if (patcher.install(vscode.env.appRoot, storage, runtimeSource, { existingOnly: true })) {
+        vscode.window.showInformationMessage('GlassIt Mac runtime updated. Save your work, quit VS Code with Cmd+Q, then reopen it.');
       }
-    } catch { enabled = false; }
+    } catch (error) {
+      output.appendLine(error.stack || String(error));
+      vscode.window.showWarningMessage(`GlassIt Mac could not refresh its runtime: ${error.message}`);
+    }
   }
   safe(write)();
   heartbeat = setInterval(() => safe(write)(), 10000);

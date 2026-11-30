@@ -1,51 +1,74 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 
 const MAX_WALLPAPER_BYTES = 12 * 1024 * 1024;
+const SIGNAL_FILE = 'runtime.signal';
+const NO_STYLE = { css: '' };
+const MIME = new Map([
+  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
+]);
 
-let wallpaperCache = { cacheKey: '', css: '', styleKey: '' };
+function wallpaperType(file) {
+  const mime = MIME.get(path.extname(file).toLowerCase());
+  if (!mime) throw new Error('Choose a PNG, JPEG, or WebP image.');
+  const stat = fs.statSync(file);
+  if (!stat.isFile() || !stat.size || stat.size > MAX_WALLPAPER_BYTES) {
+    throw new Error('Choose an image file up to 12 MB.');
+  }
+  return mime;
+}
+
 function wallpaperStyles(state) {
-  if (!state || state.wallpaperEnabled !== true || typeof state.wallpaperPath !== 'string') return { css: '', key: '' };
-  const ext = path.extname(state.wallpaperPath).toLowerCase();
-  const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' })[ext];
-  if (!mime) return { css: '', key: '' };
+  const file = state?.wallpaperPath;
+  if (!state?.wallpaperEnabled || typeof file !== 'string' || !file) return NO_STYLE;
   try {
-    const stat = fs.statSync(state.wallpaperPath);
-    if (!stat.size || stat.size > MAX_WALLPAPER_BYTES) return { css: '', key: '' };
-    const opacity = Math.max(0.1, Math.min(0.95, Number(state.glassOpacity) || 0.72));
-    const cacheKey = `${state.wallpaperPath}|${stat.mtimeMs}|${stat.size}|${opacity}`;
-    if (wallpaperCache.cacheKey === cacheKey) return wallpaperCache;
-    const image = fs.readFileSync(state.wallpaperPath);
+    const mime = wallpaperType(file);
+    const image = fs.readFileSync(file);
+    if (!image.length || image.length > MAX_WALLPAPER_BYTES) return NO_STYLE;
+    const opacity = Number.isFinite(state.glassOpacity) ? Math.max(0.1, Math.min(0.95, state.glassOpacity)) : 0.72;
+    const blur = Number.isFinite(state.glassBlur) ? Math.max(0, Math.min(24, state.glassBlur)) : 12;
     const url = `data:${mime};base64,${image.toString('base64')}`;
-    const css = `
-      :root { --glassit-wallpaper-opacity: ${opacity}; }
-      body { background: center / cover fixed no-repeat url("${url}") !important; }
-      .monaco-workbench { background: transparent !important; }
-      .monaco-workbench > .part,
-      .monaco-workbench .part.sidebar,
-      .monaco-workbench .part.panel,
-      .monaco-workbench .part.titlebar,
-      .monaco-workbench .part.activitybar,
-      .monaco-workbench .part.statusbar,
-      .monaco-workbench .editor-group-container,
-      .monaco-workbench .editor-group-watermark,
-      .monaco-workbench .monaco-editor,
-      .monaco-workbench .monaco-editor .margin,
-      .monaco-workbench .monaco-editor-background {
-        background-color: rgba(24, 27, 36, var(--glassit-wallpaper-opacity)) !important;
+    return { css: `
+      body { isolation: isolate; }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: -${blur * 2}px;
+        pointer-events: none;
+        z-index: -1;
+        background: url("${url}") center / cover no-repeat;
+        filter: blur(${blur}px);
       }
-      .monaco-workbench .part.editor > .content { background: transparent !important; }
-    `;
-    wallpaperCache = { cacheKey, css, key: crypto.createHash('sha1').update(css).digest('hex') };
-    return wallpaperCache;
-  } catch { return { css: '', key: '' }; }
+      .monaco-workbench {
+        --glassit-tint: color-mix(in srgb, var(--vscode-editor-background, #181b24) ${opacity * 100}%, transparent);
+        background: transparent !important;
+      }
+      .monaco-workbench .part {
+        background-color: var(--glassit-tint) !important;
+      }
+      .monaco-workbench .part.editor > .content,
+      .monaco-workbench .part.editor .editor-group-container,
+      .monaco-workbench .part.editor .editor-group-watermark,
+      .monaco-workbench .part.editor .monaco-editor,
+      .monaco-workbench .part.editor .monaco-editor .margin,
+      .monaco-workbench .part.editor .monaco-editor-background {
+        background-color: transparent !important;
+      }
+      .monaco-workbench .part.titlebar,
+      .monaco-workbench .part.statusbar {
+        box-shadow: inset 0 1px color-mix(in srgb, var(--vscode-editor-foreground, #fff) 12%, transparent);
+      }
+    ` };
+  } catch { return NO_STYLE; }
+}
+
+function active(state, now = Date.now()) {
+  return state?.enabled === true && Number.isFinite(state.updatedAt) &&
+    now - state.updatedAt <= 35000 && state.updatedAt <= now + 5000;
 }
 
 function desiredOpacity(state, now = Date.now()) {
-  if (!state || state.enabled !== true || !Number.isFinite(state.updatedAt) ||
-      now - state.updatedAt > 35000 || state.updatedAt > now + 5000 ||
-      !Number.isFinite(state.alpha)) return 1;
+  if (!active(state, now) || !Number.isFinite(state.alpha)) return 1;
   return Math.max(80, Math.min(255, Math.round(state.alpha))) / 255;
 }
 
@@ -55,91 +78,133 @@ function start(configFile, electron = require('electron')) {
   const marker = Symbol.for('tuanminhit.glassit-mac.runtime');
   if (globalThis[marker]) return;
   globalThis[marker] = true;
-  const changed = new Set();
-  let knownMtime = -1;
-  let desired = 1;
+  const windows = new Map();
   let closed = false;
-  let currentState;
-  const insertedStyles = new Map();
-  const styleGenerations = new Map();
+  let pending;
+  let watcher;
+  let wallpaperKey;
+  let wallpaper = NO_STYLE;
 
-  function readDesired() {
-    let state;
-    try { state = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { /* fail opaque */ }
-    currentState = state;
-    return desiredOpacity(state);
+  const report = error => console.warn('[GlassIt Mac]', error.message);
+
+  function workbench(win) {
+    if (win.isDestroyed()) return false;
+    const url = win.webContents.getURL();
+    return /^(file|vscode-file):/.test(url) && /\/workbench\/workbench\.html(?:[?#]|$)/.test(url);
   }
-  function updateWallpaper(win) {
-    if (!win.webContents || win.webContents.isDestroyed()) return;
-    const { css, key } = wallpaperStyles(currentState);
-    const previous = insertedStyles.get(win);
-    if (previous?.key === key) return;
-    const generation = (styleGenerations.get(win) || 0) + 1;
-    styleGenerations.set(win, generation);
-    const removePrevious = previous
-      ? win.webContents.removeInsertedCSS(previous.id).catch(() => {})
-      : Promise.resolve();
-    removePrevious.then(async () => {
-      if (styleGenerations.get(win) !== generation) return;
-      if (!key || win.isDestroyed() || win.webContents.isDestroyed()) {
-        insertedStyles.delete(win);
+
+  async function updateStyle(win, entry) {
+    if (entry.busy || entry.applied === entry.wanted) return;
+    entry.busy = true;
+    const target = entry.wanted;
+    const contents = win.webContents;
+    try {
+      const id = target.css ? await contents.insertCSS(target.css, { cssOrigin: 'user' }) : undefined;
+      if (closed || windows.get(win) !== entry || contents.isDestroyed()) {
+        if (id && !contents.isDestroyed()) await contents.removeInsertedCSS(id).catch(() => {});
         return;
       }
-      try {
-        const id = await win.webContents.insertCSS(css);
-        if (styleGenerations.get(win) !== generation || closed) {
-          await win.webContents.removeInsertedCSS(id).catch(() => {});
-          return;
-        }
-        insertedStyles.set(win, { id, key });
-      } catch (error) { console.warn('[GlassIt Mac] Wallpaper Glass:', error.message); }
+      const previous = entry.id;
+      entry.id = id;
+      entry.applied = target;
+      if (previous) await contents.removeInsertedCSS(previous).catch(() => {});
+    } catch (error) {
+      if (!closed && !win.isDestroyed()) report(error);
+    } finally {
+      entry.busy = false;
+      if (!closed && windows.get(win) === entry && entry.wanted !== target) void updateStyle(win, entry);
+    }
+  }
+
+  function entryFor(win) {
+    let entry = windows.get(win);
+    if (entry) return entry;
+    entry = { applied: NO_STYLE };
+    windows.set(win, entry);
+    win.webContents.on?.('did-finish-load', () => {
+      if (closed) return;
+      windows.set(win, { applied: NO_STYLE });
+      schedule();
     });
+    win.once?.('closed', () => windows.delete(win));
+    return entry;
   }
-  function setOpacity(win, value) {
-    if (win.isDestroyed()) return;
-    try {
-      if (Math.abs(win.getOpacity() - value) > 0.001) win.setOpacity(value);
-      changed.add(win);
-    } catch (error) { console.warn('[GlassIt Mac]', error.message); }
-  }
+
   function apply() {
     if (closed) return;
-    desired = readDesired();
+    let state;
+    try { state = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch {}
+    const now = Date.now();
+    const opacity = desiredOpacity(state, now);
+    const key = active(state, now) && state.wallpaperEnabled
+      ? JSON.stringify([state.wallpaperPath, state.glassOpacity, state.glassBlur, state.wallpaperRevision])
+      : '';
+    if (key !== wallpaperKey) {
+      wallpaperKey = key;
+      wallpaper = key ? wallpaperStyles(state) : NO_STYLE;
+    }
     for (const win of BrowserWindow.getAllWindows()) {
       try {
-        if (win.isDestroyed()) continue;
-        const url = win.webContents.getURL();
-        if (!url.includes('/workbench/') || !/^(file|vscode-file):/.test(url)) continue;
-        setOpacity(win, desired);
-        updateWallpaper(win);
-      } catch (error) { console.warn('[GlassIt Mac]', error.message); }
+        if (!workbench(win)) continue;
+        const entry = entryFor(win);
+        if (entry.opacity !== opacity) {
+          if (Math.abs(win.getOpacity() - opacity) > 0.001) win.setOpacity(opacity);
+          entry.opacity = opacity;
+        }
+        entry.wanted = wallpaper;
+        void updateStyle(win, entry);
+      } catch (error) { report(error); }
     }
-    for (const win of changed) if (win.isDestroyed()) changed.delete(win);
   }
-  app.whenReady().then(() => {
-    apply();
-    // Atomic rename is detected quickly without fs.watch descriptor failures on macOS.
-    const configDir = require('node:path').dirname(configFile);
-    const watcher = fs.watchFile(configDir, {interval: 50, persistent: false}, () => {
-      let mtime = -1;
-      try { mtime = fs.statSync(configFile).mtimeMs; } catch {}
-      if (mtime !== knownMtime) { knownMtime = mtime; apply(); }
+
+  function schedule() {
+    if (closed || pending) return;
+    pending = setImmediate(() => {
+      pending = undefined;
+      apply();
     });
-    const timer = setInterval(apply, 1000); // stale-heartbeat safety check
+  }
+
+  function watchSignal() {
+    if (closed || watcher) return;
+    const signal = path.join(path.dirname(configFile), SIGNAL_FILE);
+    const rearm = () => {
+      watcher?.close();
+      watcher = undefined;
+    };
+    try {
+      // Watch a stable file so macOS uses kqueue. The JSON itself is replaced atomically.
+      fs.closeSync(fs.openSync(signal, 'a', 0o600));
+      watcher = fs.watch(signal, { persistent: false }, event => {
+        if (event === 'rename') rearm();
+        schedule();
+      });
+      watcher.on('error', error => { rearm(); report(error); });
+    } catch { /* periodic fallback also retries opening the watcher */ }
+  }
+
+  app.whenReady().then(() => {
+    watchSignal();
+    apply();
+    const timer = setInterval(() => {
+      watchSignal();
+      apply();
+    }, 1000);
     timer.unref();
-    app.on('before-quit', () => {
+    app.once('before-quit', () => {
       closed = true;
+      watcher?.close();
+      clearImmediate(pending);
       clearInterval(timer);
-      fs.unwatchFile(configDir, watcher);
-      for (const win of changed) {
+      for (const [win, entry] of windows) {
+        if (win.isDestroyed()) continue;
         try {
-          if (!win.isDestroyed()) win.setOpacity(1);
+          win.setOpacity(1);
+          if (entry.id) void win.webContents.removeInsertedCSS(entry.id).catch(() => {});
         } catch {}
       }
-      for (const [win, style] of insertedStyles) {
-        try { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.removeInsertedCSS(style.id); } catch {}
-      }
+      windows.clear();
     });
-  });
+  }).catch(report);
 }
-module.exports = { desiredOpacity, start };
+module.exports = { desiredOpacity, start, wallpaperType, SIGNAL_FILE };

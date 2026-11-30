@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Apply opacity shortcuts through macOS file notifications and keep the last value locally.
+- Save wallpaper selections without requiring writes to VS Code User Settings.
+- Refresh the installed runtime when upgrading an already enabled extension.
+- Add Clear, Frosted, and Soft wallpaper styles with tints that follow the editor theme.
+- Restore Wallpaper Glass after a workbench reload and remove it when disabled.
+
 ## 0.2.0 — 2026-11-30
 
 - Add local wallpaper selection and a toggleable translucent workbench glass effect.

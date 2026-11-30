@@ -14,8 +14,6 @@ function start(configFile, electron = require('electron')) {
   if (globalThis[marker]) return;
   globalThis[marker] = true;
   const changed = new Set();
-  const current = new WeakMap();
-  const animations = new WeakMap();
   let knownMtime = -1;
   let desired = 1;
   let closed = false;
@@ -25,25 +23,12 @@ function start(configFile, electron = require('electron')) {
     try { state = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { /* fail opaque */ }
     return desiredOpacity(state);
   }
-  function animate(win, to) {
+  function setOpacity(win, value) {
     if (win.isDestroyed()) return;
-    const from = current.has(win) ? current.get(win) : win.getOpacity();
-    if (Math.abs(from - to) < 0.001) return;
-    const old = animations.get(win);
-    if (old) clearInterval(old.timer);
-    const started = Date.now();
-    const duration = 150;
-    const timer = setInterval(() => {
-      if (closed || win.isDestroyed()) { clearInterval(timer); return; }
-      const t = Math.min(1, (Date.now() - started) / duration);
-      const eased = t * t * (3 - 2 * t);
-      const value = from + (to - from) * eased;
-      try { win.setOpacity(value); current.set(win, value); }
-      catch (error) { console.warn('[GlassIt Mac]', error.message); clearInterval(timer); return; }
-      if (t >= 1) { clearInterval(timer); current.set(win, to); animations.delete(win); }
-    }, 16);
-    timer.unref();
-    animations.set(win, {timer, to});
+    try {
+      if (Math.abs(win.getOpacity() - value) > 0.001) win.setOpacity(value);
+      changed.add(win);
+    } catch (error) { console.warn('[GlassIt Mac]', error.message); }
   }
   function apply() {
     if (closed) return;
@@ -53,9 +38,7 @@ function start(configFile, electron = require('electron')) {
         if (win.isDestroyed()) continue;
         const url = win.webContents.getURL();
         if (!url.includes('/workbench/') || !/^(file|vscode-file):/.test(url)) continue;
-        const animation = animations.get(win);
-        if (!animation || Math.abs(animation.to - desired) > 0.001) animate(win, desired);
-        changed.add(win);
+        setOpacity(win, desired);
       } catch (error) { console.warn('[GlassIt Mac]', error.message); }
     }
     for (const win of changed) if (win.isDestroyed()) changed.delete(win);
@@ -77,8 +60,6 @@ function start(configFile, electron = require('electron')) {
       fs.unwatchFile(configDir, watcher);
       for (const win of changed) {
         try {
-          const animation = animations.get(win);
-          if (animation) clearInterval(animation.timer);
           if (!win.isDestroyed()) win.setOpacity(1);
         } catch {}
       }

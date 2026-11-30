@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-11-30
+
+- Rewrite Marketplace documentation with clear controls, platform differences, privacy, source links, and roadmap ideas.
+- Apply one native opacity update per key press to avoid main-process frame-loop stalls on macOS.
+- Reduce the default keyboard step to 2/255.
+
+
 ## 0.1.3 — 2026-11-29
 
 - Use the public GitHub raw URL for the Marketplace preview image.

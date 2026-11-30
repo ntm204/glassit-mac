@@ -1,60 +1,66 @@
 # GlassIt Mac
 
-Independent macOS reimplementation of the [GlassIt-VSC](https://github.com/hikarin522/GlassIt-VSC) keyboard workflow. Not an official upstream release. No upstream code or publisher identity is bundled. This adjusts **whole-window opacity, including text**. It does not implement background blur or Liquid Glass.
+Fine-step whole-window transparency controls for Visual Studio Code on macOS. Adjust how much your wallpaper shows through with keyboard shortcuts, presets, or an exact opacity value.
 
-Public preview by **tuanminhit**. Extension ID: `tuanminhit.glassit-mac`.
+**Publisher:** [tuanminhit](https://marketplace.visualstudio.com/publishers/tuanminhit)  
+**Extension:** `tuanminhit.glassit-mac`  
+**Source code:** [github.com/ntm204/glassit-mac](https://github.com/ntm204/glassit-mac)  
+**License:** [MIT](LICENSE) · **Status:** Preview
 
 ![GlassIt Mac preview showing a translucent VS Code window](https://raw.githubusercontent.com/ntm204/glassit-mac/main/assets/preview.png)
 
-## Try it
+## What it does
 
-1. Install `glassit-mac-0.1.1.vsix` with VS Code's **Extensions: Install from VSIX**.
-2. Run **GlassIt Mac: Enable** from the Command Palette.
-3. Save your work, quit VS Code with **Cmd+Q**, and reopen. Reload Window alone cannot reload the main process.
-4. **Cmd+Option+Z** increases transparency, **Cmd+Option+C** decreases it, **Cmd+Option+X** restores full opacity.
+GlassIt Mac changes the opacity of the entire VS Code window. The editor, code, sidebar, and text all become translucent together so your desktop can show through. It does not blur the desktop or add a wallpaper inside VS Code.
 
-The default alpha is 235/255. The lower bound is 80 to prevent an invisible editor. Settings use `glassitMac.alpha`, `glassitMac.step` and `glassitMac.showStatus`. Existing Custom CSS settings are not modified. Status can also be inspected with **GlassIt Mac: Show Status** if your status bar is hidden. For direct control, run **GlassIt Mac: Set Opacity…** and enter 80–255, or choose **GlassIt Mac: Choose Opacity Preset**. Lower values mean more transparency.
+The opacity controls run locally and apply a small change in one native window update. Keyboard adjustments use a fine default step of 2/255 to avoid large jumps.
 
-## Implementation and limits
+## Controls
 
-VS Code extensions do not have Electron BrowserWindow access. Enable appends a marked dynamic import to `out/main.js`; a small CommonJS runtime calls Electron's documented `BrowserWindow.setOpacity()` in the main process. The patch is only accepted for an ESM `./out/main.js` bootstrap. A syntax/layout check is not a guarantee of compatibility with every future VS Code release.
+| Action | macOS shortcut | Command Palette |
+|---|---|---|
+| Make the window more transparent | `⌘ Option Z` | GlassIt Mac: Increase Transparency |
+| Make the window more opaque | `⌘ Option C` | GlassIt Mac: Decrease Transparency |
+| Return to fully opaque | `⌘ Option X` | GlassIt Mac: Reset to Opaque |
+| Enter an exact opacity value | — | GlassIt Mac: Set Opacity… |
+| Choose a preset | — | GlassIt Mac: Choose Opacity Preset |
 
-The extension runs locally (`extensionKind: ui`). Its settings apply to all VS Code workbench windows in the same app/profile setup, not just the focused window. Use a single profile for enabling/disabling the patch. Known competing window-transparency extensions are rejected. The runtime uses a local JSON file, no network, no shell commands, no remote debugging, and no Accessibility permission. Files are written atomically. A lightweight file check notices setting changes within about 50 ms; each opacity change eases smoothly over 150 ms. A one-second safety poll catches missed events and stale heartbeats. An inactive or missing extension heartbeat restores opacity within 35 seconds (plus one poll).
+Run **GlassIt Mac: Enable** once, save your work, then quit and reopen VS Code with `⌘Q`. A window restart is needed because the extension adds a small loader to VS Code's Electron main process. Use **GlassIt Mac: Disable and Restore App** to remove that change and return VS Code to its original state.
 
-Enabling requires write access to the VS Code app. Permission failures are reported; this extension never escalates privileges. The app modification can cause an integrity/signature warning. It does not disable integrity checks or change stored VS Code checksums. After an editor update, run Enable again; no automatic patching of new builds.
+Opacity values range from 80 to 255. **Lower values show more of the desktop; 255 is fully opaque.** The default is 235, with a 2-point keyboard step. Change `glassitMac.alpha` and `glassitMac.step` in VS Code Settings if you prefer different values.
 
-## Remove / recover
+## macOS and Windows behavior
 
-Run **GlassIt Mac: Disable and Restore App**, quit and reopen VS Code, then uninstall. Removing the extension alone leaves a harmless bootstrap import and backup; opacity returns to 100% after its heartbeat expires. Disable first for a clean uninstall.
+This Marketplace extension is the macOS build. Windows has a native window transparency path in the original GlassIt-VSC project. macOS uses Electron's `BrowserWindow.setOpacity()` API instead. The two operating systems use different native window compositors, so their animation and response can feel different.
 
-The exact original bootstrap is stored with SHA-256 verification in the extension's global storage. Restore refuses to overwrite another tool's changes or restore an old bootstrap over a new VS Code build.
+To avoid blocking the VS Code main process with a stream of per-frame native calls, the Mac build applies one native opacity update per key press. The default step is deliberately small. This favors responsive control over a long animated fade. If changes still pause noticeably on your Mac, please report your macOS and VS Code versions, whether you use multiple windows, and the opacity step setting.
 
-If VS Code cannot launch, close it and run:
+This extension changes the whole window, including text. It does not offer per-panel opacity, background blur, or Windows support in this package.
 
-```sh
-# Run from this project or the installed extension directory.
-node scripts/restore.cjs "$HOME/Library/Application Support/Code/User/globalStorage/tuanminhit.glassit-mac"
-```
+## Safety and privacy
 
-For a non-default profile, supply that profile's storage path from **Show Status**.
+- The extension has no telemetry, network calls, or account requirement.
+- It does not launch shell commands, request Accessibility permissions, or change VS Code checksum settings.
+- Enabling requires write access to the VS Code application. The extension never requests elevated privileges.
+- A checksum-verified backup is kept locally. Disable restores the original app file and refuses to overwrite changes made by another tool or a newer VS Code update.
+- An app integrity warning may appear because enabling modifies the VS Code Electron bootstrap. VS Code updates can remove the change; run Enable again after updating.
+- Use one VS Code profile to enable or disable the shared app change. Competing window transparency patches must be removed first.
 
-## Upgrade from the local build
+## Troubleshooting
 
-Uninstall `tuanminhit-local.glassit-mac` before installing this version so command IDs do not collide. Run **GlassIt Mac: Enable** after installing. The exact legacy patch is migrated to the new publisher's storage, including when the old extension storage has already been deleted. Unknown or modified patches are rejected. Quit and reopen VS Code afterward.
+- **The effect does not start:** run Enable, then quit VS Code fully with `⌘Q` and reopen it.
+- **Opacity feels too strong:** increase `glassitMac.alpha` or lower the `glassitMac.step` setting.
+- **The app reports an existing patch:** remove other transparency extensions, then use Disable and Restore App from the profile that enabled the patch.
+- **The window fails to start:** close VS Code and follow the recovery steps in [the source README](https://github.com/ntm204/glassit-mac#remove--recover).
 
-## Privacy
+## Source and contribution
 
-No telemetry, network requests, account, or API key. Runtime configuration and recovery copies stay on your Mac.
+- [Source repository](https://github.com/ntm204/glassit-mac)
+- [Report a bug or request a feature](https://github.com/ntm204/glassit-mac/issues)
+- [Changelog](CHANGELOG.md)
 
-## Develop
+The original [GlassIt-VSC](https://github.com/hikarin522/GlassIt-VSC) inspired the keyboard workflow. GlassIt Mac is an independent macOS implementation; it is not affiliated with the original project.
 
-No npm packages or network downloads required. Node 20+ and Python 3:
+## Ideas for future versions
 
-```sh
-npm test
-npm run package
-```
-
-Tests cover exact restoration, duplicate installation, foreign changes, editor upgrades, backup corruption, incompatible bootstraps, publisher migration and fail-opaque runtime logic. The initial build was tried successfully on the author's Mac with VS Code 1.147.0. Wider version, profile and Intel Mac compatibility remains unverified; this release is a public preview.
-
-API reference: https://www.electronjs.org/docs/latest/api/browser-window#winsetopacityopacity-windows-macos
+Potential additions include an opacity slider in a small Quick Pick, per-window control, and a first-run setup check that explains the required restart and app-write permission before enabling. These need to preserve the simple keyboard workflow and the safe restore path.

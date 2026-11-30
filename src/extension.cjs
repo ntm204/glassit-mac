@@ -20,7 +20,14 @@ function activate(context) {
       try { enabled = JSON.parse(fs.readFileSync(configFile, 'utf8')).enabled === true; }
       catch { /* first activation uses persisted state */ }
     }
-    patcher.atomicWrite(configFile, JSON.stringify({ enabled, alpha: config().get('alpha', 235), updatedAt: Date.now() }));
+    patcher.atomicWrite(configFile, JSON.stringify({
+      enabled,
+      alpha: config().get('alpha', 235),
+      wallpaperEnabled: config().get('wallpaperEnabled', false),
+      wallpaperPath: config().get('wallpaperPath', ''),
+      glassOpacity: config().get('glassOpacity', 0.72),
+      updatedAt: Date.now(),
+    }));
     status.text = enabled ? `$(color-mode) Glass ${config().get('alpha', 235)}/255` : '$(color-mode) Glass off';
     status.tooltip = 'GlassIt Mac — whole-window transparency';
     if (config().get('showStatus', true)) status.show(); else status.hide();
@@ -81,6 +88,44 @@ function activate(context) {
     ];
     const selected = await vscode.window.showQuickPick(items, { title: 'Choose window opacity' });
     if (selected) await adjust(selected.alpha);
+  });
+  register('chooseWallpaper', async () => {
+    const selected = await vscode.window.showOpenDialog({
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      openLabel: 'Use as GlassIt wallpaper',
+      filters: { Images: ['png', 'jpg', 'jpeg', 'webp'] },
+    });
+    if (!selected?.[0]) return;
+    await config().update('wallpaperPath', selected[0].fsPath, vscode.ConfigurationTarget.Global);
+    await config().update('wallpaperEnabled', true, vscode.ConfigurationTarget.Global);
+    write();
+    vscode.window.showInformationMessage(enabled
+      ? 'Wallpaper Glass enabled.'
+      : 'Wallpaper saved. Run GlassIt Mac: Enable, then restart VS Code to apply it.');
+  });
+  register('toggleWallpaper', async () => {
+    const next = !config().get('wallpaperEnabled', false);
+    if (next && !config().get('wallpaperPath', '')) {
+      vscode.window.showInformationMessage('Choose an image first with GlassIt Mac: Choose Wallpaper.');
+      return;
+    }
+    await config().update('wallpaperEnabled', next, vscode.ConfigurationTarget.Global);
+    write();
+    vscode.window.showInformationMessage(next ? 'Wallpaper Glass enabled.' : 'Wallpaper Glass disabled.');
+  });
+  register('setGlassOpacity', async () => {
+    const current = Math.round(config().get('glassOpacity', 0.72) * 100);
+    const input = await vscode.window.showInputBox({
+      title: 'Set Wallpaper Glass surface opacity',
+      prompt: 'Enter 10–95%. Lower values show more of the wallpaper.',
+      value: String(current),
+      validateInput: value => /^\d+$/.test(value) && Number(value) >= 10 && Number(value) <= 95
+        ? undefined : 'Enter a whole number from 10 to 95.',
+    });
+    if (input !== undefined) {
+      await config().update('glassOpacity', Number(input) / 100, vscode.ConfigurationTarget.Global);
+      write();
+    }
   });
   register('status', () => {
     output.appendLine(JSON.stringify({ enabled, alpha: config().get('alpha'), appRoot: vscode.env.appRoot,

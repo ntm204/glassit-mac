@@ -1,23 +1,25 @@
 # Changelog
 
+## 0.2.0 — 2026-11-30
+
+- Add local wallpaper selection and a toggleable translucent workbench glass effect.
+- Add a command and setting for wallpaper glass surface opacity.
+- Keep native whole-window transparency controls, with responsive fine-step shortcuts.
+- Rewrite Marketplace information to describe the current feature set and setup clearly.
+
 ## 0.1.4 — 2026-11-30
 
-- Rewrite Marketplace documentation with clear controls, platform differences, privacy, source links, and roadmap ideas.
 - Apply one native opacity update per key press to avoid main-process frame-loop stalls on macOS.
 - Reduce the default keyboard step to 2/255.
-
 
 ## 0.1.3 — 2026-11-29
 
 - Use the public GitHub raw URL for the Marketplace preview image.
 
-
 ## 0.1.2 — 2026-11-29
 
 - Watch runtime settings for immediate opacity updates instead of waiting for the one-second poll.
-- Keep keyboard shortcuts and animate each opacity change smoothly over 150 ms.
-- Add direct opacity entry and quick presets in the Command Palette.
-- Add Marketplace preview screenshot.
+- Add direct opacity entry, quick presets, and a Marketplace preview screenshot.
 
 ## 0.1.1 — 2026-11-29
 

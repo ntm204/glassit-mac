@@ -1,8 +1,8 @@
 {
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
-  "description": "Fine-step macOS window transparency and wallpaper glass for Visual Studio Code.",
-  "version": "0.2.1",
+  "description": "Keyboard controls for native Visual Studio Code window transparency on macOS.",
+  "version": "0.6.3",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {
@@ -26,11 +26,23 @@
   "contributes": {
     "commands": [
       {
+        "command": "glassitMac.controls",
+        "title": "GlassIt Mac: Open Controls"
+      },
+      {
         "command": "glassitMac.enable",
         "title": "GlassIt Mac: Enable"
       },
       {
+        "command": "glassitMac.repair",
+        "title": "GlassIt Mac: Repair"
+      },
+      {
         "command": "glassitMac.disable",
+        "title": "GlassIt Mac: Turn Off"
+      },
+      {
+        "command": "glassitMac.restore",
         "title": "GlassIt Mac: Disable and Restore App"
       },
       {
@@ -44,34 +56,6 @@
       {
         "command": "glassitMac.reset",
         "title": "GlassIt Mac: Reset to Opaque"
-      },
-      {
-        "command": "glassitMac.status",
-        "title": "GlassIt Mac: Show Status"
-      },
-      {
-        "command": "glassitMac.setOpacity",
-        "title": "GlassIt Mac: Set Opacity\u2026"
-      },
-      {
-        "command": "glassitMac.presets",
-        "title": "GlassIt Mac: Choose Opacity Preset"
-      },
-      {
-        "command": "glassitMac.chooseWallpaper",
-        "title": "GlassIt Mac: Choose Wallpaper"
-      },
-      {
-        "command": "glassitMac.toggleWallpaper",
-        "title": "GlassIt Mac: Toggle Wallpaper Glass"
-      },
-      {
-        "command": "glassitMac.setGlassOpacity",
-        "title": "GlassIt Mac: Set Glass Surface Opacity…"
-      },
-      {
-        "command": "glassitMac.glassStyle",
-        "title": "GlassIt Mac: Choose Glass Style"
       }
     ],
     "keybindings": [
@@ -114,37 +98,42 @@
         },
         "glassitMac.showStatus": {
           "type": "boolean",
-          "default": true
-        },
-        "glassitMac.wallpaperEnabled": {
-          "type": "boolean",
-          "default": false,
-          "scope": "application",
-          "description": "Show a local wallpaper behind translucent VS Code workbench surfaces."
-        },
-        "glassitMac.wallpaperPath": {
-          "type": "string",
-          "default": "",
-          "scope": "application",
-          "description": "Local image used by Wallpaper Glass. Use Choose Wallpaper to select an image without editing Settings."
-        },
-        "glassitMac.glassOpacity": {
-          "type": "number",
-          "default": 0.72,
-          "minimum": 0.1,
-          "maximum": 0.95,
-          "scope": "application",
-          "description": "Opacity of translucent surfaces over the wallpaper."
-        },
-        "glassitMac.glassBlur": {
-          "type": "integer",
-          "default": 12,
-          "minimum": 0,
-          "maximum": 24,
-          "scope": "application",
-          "description": "Blur radius in pixels for the Wallpaper Glass image."
+          "default": true,
+          "description": "Show the Glass control button in the status bar."
         }
       }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "glassitMac.enable",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.repair",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.disable",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.restore",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.increase",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.decrease",
+          "when": "false"
+        },
+        {
+          "command": "glassitMac.reset",
+          "when": "false"
+        }
+      ]
     }
   },
   "preview": true,

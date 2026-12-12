@@ -9,7 +9,9 @@
 
 const TINT = 40;          // window chrome: enough to keep text crisp, light enough to see the glass
 const EDITOR_TINT = 50;   // editor and panel, for long reading
-const INPUT_TINT = 70;    // text boxes: search, chat input, dropdowns
+const INPUT_TINT = 40;    // controls: text boxes, dropdowns, chat input (frosted, with a glass edge)
+const STICKY_TINT = 85;   // sticky headers over scrolling content: clearly apart from what scrolls under them
+const MODAL_TINT = 90;    // floating sheets such as Settings: nothing behind them shows through
 const WIDGET_TINT = 85;   // floating layers above code
 const MATERIAL = 'under-window';   // macOS glass material, chosen by comparing captures over a real desktop
 
@@ -23,7 +25,6 @@ const AREAS = [
   ['.part.editor > .content', 'editor-background', EDITOR_TINT],
   ['.part.panel', 'panel-background', EDITOR_TINT],
   ['.part.statusbar', 'statusBar-background', TINT],
-  ['.tab.active', 'tab-activeBackground', EDITOR_TINT],
 ];
 
 // Theme background variables that only fill an area: made clear, the area tint shows instead.
@@ -58,7 +59,11 @@ const WIDGET_VARS = [
 ];
 
 const SURFACES = Object.fromEntries([
-  ...CLEAR_VARS.map(v => [v, 0]), ...STICKY_VARS.map(v => [v, 80]),
+  ...CLEAR_VARS.map(v => [v, 0]), ...STICKY_VARS.map(v => [v, STICKY_TINT]),
+  ['editor-lineHighlightBackground', 50], ['badge-background', 85], ['activityBarBadge-background', 85], ['button-background', 80], ['button-hoverBackground', 85],
+  ['checkbox-background', INPUT_TINT], ['settings-textInputBackground', INPUT_TINT],
+  ['settings-numberInputBackground', INPUT_TINT], ['settings-dropdownBackground', INPUT_TINT],
+  ['settings-checkboxBackground', INPUT_TINT],
   ...INPUT_VARS.map(v => [v, INPUT_TINT]), ...WIDGET_VARS.map(v => [v, WIDGET_TINT]),
 ]);
 
@@ -74,6 +79,8 @@ const areas = AREAS.map(([selector, key, percent]) =>
   `.monaco-workbench ${selector} { background-color: color-mix(in srgb, var(${name(key)}) ${percent}%, transparent) !important; }`).join('\n');
 
 const frosted = 'backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);';
+// A hairline of light on the edge, the way Liquid Glass catches light. Follows the theme's text colour.
+const edge = 'box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);';
 
 const CSS = `
 .monaco-workbench {
@@ -94,6 +101,61 @@ html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monac
 .monaco-workbench .terminal-groups-container {
   background-color: transparent !important;
 }
+/* Tabs: the strip is glass; the open tab lifts with a soft light and a glass edge. */
+.monaco-workbench .editor-group-container > .title, .monaco-workbench .tabs-and-actions-container,
+.monaco-workbench .tabs-container, .monaco-workbench .tab, .monaco-workbench .tab-fill,
+.monaco-workbench .tab-border-bottom-container {
+  background-color: transparent !important;
+}
+.monaco-workbench .tab.active, .monaco-workbench .tab.selected {
+  background-color: color-mix(in srgb, var(--vscode-foreground) 9%, transparent) !important;
+  ${edge}
+}
+/* The active item in the activity bar lifts like the open tab. */
+.monaco-workbench .activitybar .action-item.checked .active-item-indicator {
+  background-color: color-mix(in srgb, var(--vscode-foreground) 10%, transparent) !important;
+  ${edge}
+}
+/* Modal editors (Settings and others opened as a floating sheet) and dialogs: thick frosted glass,
+   so nothing behind them can be read through, with the page behind softly blurred. */
+.monaco-workbench .modal-editor-part, .monaco-workbench .monaco-dialog-box {
+  background-color: color-mix(in srgb, var(--glassit-editor-background) ${MODAL_TINT}%, transparent) !important;
+  backdrop-filter: blur(40px) saturate(1.8); -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  ${edge}
+}
+.monaco-workbench .monaco-modal-editor-block, .monaco-workbench .monaco-dialog-modal-block {
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+/* Count badges carry their colour inline; keep them readable at 85%. */
+.monaco-workbench .badge .badge-content, .monaco-workbench .monaco-count-badge {
+  background-color: color-mix(in srgb, var(--glassit-badge-background) 85%, transparent) !important;
+}
+.monaco-workbench .activitybar .badge .badge-content {
+  background-color: color-mix(in srgb, var(--glassit-activityBarBadge-background) 85%, transparent) !important;
+}
+/* Monaco redefines the current-line colour inside the editor; keep it, at half strength. */
+.monaco-workbench .monaco-editor .view-overlays .current-line {
+  background-color: color-mix(in srgb, var(--glassit-editor-lineHighlightBackground) 50%, transparent) !important;
+}
+/* Controls: frosted glass with a light edge. Text inside stays fully opaque. */
+.monaco-workbench .monaco-inputbox, .monaco-workbench .monaco-select-box, .monaco-workbench select,
+.monaco-workbench .chat-input-container, .monaco-workbench .suggest-input-container {
+  ${frosted} ${edge}
+}
+.monaco-workbench .monaco-button:not(.secondary):not(.codicon) {
+  ${frosted} ${edge}
+}
+/* Sticky headers stay clearly apart from the content scrolling under them. */
+.monaco-workbench .monaco-tree-sticky-container, .monaco-workbench .monaco-tree-sticky-row,
+.monaco-workbench .chat-sticky-progress {
+  background-color: color-mix(in srgb, var(--glassit-sideBar-background) ${STICKY_TINT}%, transparent) !important;
+  ${frosted}
+}
+.monaco-workbench .part.editor .monaco-tree-sticky-container, .monaco-workbench .part.editor .monaco-tree-sticky-row,
+.monaco-workbench .monaco-editor .sticky-widget, .monaco-workbench .settings-editor .settings-header {
+  background-color: color-mix(in srgb, var(--glassit-editor-background) ${STICKY_TINT}%, transparent) !important;
+  ${frosted}
+}
 /* Panel and side bar title bars are filled with a gradient rather than a colour. */
 .monaco-workbench .part > .composite.title { background-image: none !important; }
 ${areas}
@@ -106,4 +168,4 @@ ${areas}
 }
 `;
 
-module.exports = { CSS, MATERIAL, SURFACES, AREAS, TINT, EDITOR_TINT, INPUT_TINT, WIDGET_TINT };
+module.exports = { CSS, MATERIAL, SURFACES, AREAS, TINT, EDITOR_TINT, INPUT_TINT, STICKY_TINT, MODAL_TINT, WIDGET_TINT };

@@ -55,7 +55,15 @@ const AUDIT = `(() => {
   const root = getComputedStyle(document.querySelector('.monaco-workbench'));
   const backgroundVars = [...vars.values()].sort((x, y) => y.count - x.count)
     .map(v => ({ ...v, value: root.getPropertyValue(v.name).trim() }));
-  return { viewport: innerWidth + 'x' + innerHeight, solid, canvases, frames, backgroundVars };
+  // Controls and sticky headers, whatever their opacity, to tune how glass looks on them.
+  const controls = new Map();
+  for (const el of document.querySelectorAll('input, select, textarea, .monaco-inputbox, .monaco-select-box, .monaco-button, .tab, .monaco-custom-toggle, [class*="sticky"], [class*="modal"], [class*="overlay"], [class*="dialog"]')) {
+    const r = el.getBoundingClientRect(); if (r.width * r.height < 40) continue;
+    const cs = getComputedStyle(el); const key = label(el);
+    if (!controls.has(key)) controls.set(key, { key, color: cs.backgroundColor, position: cs.position, sample: pathOf(el), n: 0 });
+    controls.get(key).n++;
+  }
+  return { viewport: innerWidth + 'x' + innerHeight, solid, canvases, frames, backgroundVars, controls: [...controls.values()] };
 })()`;
 
 module.exports = { AUDIT };

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1
+
+- Three clear layers of glass: surfaces, controls and floating layers.
+- Inputs, dropdowns, the chat box and buttons are frosted glass with a fine light edge, like Liquid Glass.
+- Tabs: the tab strip is glass; the open tab lifts with a soft light and a glass edge. The active activity bar item matches.
+- Sticky headers (Settings, trees, editor, chat) use thick frosted glass so content scrolling under them stays apart.
+- Settings and other modal sheets, and dialogs, are thick frosted glass; the window behind is softly blurred.
+- The current line, badges and the line highlight keep their meaning at reduced strength.
+
 ## 0.8.0
 
 - Real glass: windows are now created with macOS vibrancy, so your desktop and other windows show through. Before, a window only gained vibrancy after it opened, and macOS kept it opaque.

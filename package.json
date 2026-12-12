@@ -2,7 +2,7 @@
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
   "description": "Native macOS glass for Visual Studio Code: translucent panels with crisp, fully opaque text.",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {

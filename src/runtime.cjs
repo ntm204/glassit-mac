@@ -12,6 +12,7 @@ const CLEAR = '#00000000';
 
 const DIAGNOSE_REQUEST = 'diagnose.request';
 const DIAGNOSE_RESULT = 'diagnose.json';
+const AUDIT_FILE = 'audit.js';      // read-only page scan, written by the extension; replaces the built-in probe
 const CSS_FILE = 'glass.css';   // written by the extension; re-read on every change, no restart needed
 
 function readJSON(file) {
@@ -149,7 +150,9 @@ function start(configFile, electron = require('electron')) {
       if (!workbench(win)) continue;
       const record = glassed.get(win);
       let dom = null;
-      try { dom = await win.webContents.executeJavaScript(PROBE, true); } catch (error) { dom = { error: error.message }; }
+      let probe = PROBE;
+      try { probe = fs.readFileSync(path.join(path.dirname(configFile), AUDIT_FILE), 'utf8') || PROBE; } catch {}
+      try { dom = await win.webContents.executeJavaScript(probe, true); } catch (error) { dom = { error: error.message }; }
       windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record, material: record?.material ?? null,
         cssLength: record?.css?.length ?? 0, cssKey: !!record?.key, wantedBackground: record?.background ?? null, dom });
     }
@@ -212,4 +215,4 @@ function start(configFile, electron = require('electron')) {
     });
   }).catch(report);
 }
-module.exports = { desiredGlass, start, CSS_FILE, LOOK_FILE, SIGNAL_FILE, READY_FILE };
+module.exports = { desiredGlass, start, AUDIT_FILE, CSS_FILE, LOOK_FILE, SIGNAL_FILE, READY_FILE };

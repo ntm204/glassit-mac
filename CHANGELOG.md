@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.5
+
+- Diagnostics scan the whole window and list every part that still paints a solid background.
+
 ## 0.7.4
 
 - The editor is glass too: Monaco's own background layers are now cleared.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.7
+
+- How GlassIt answers VS Code repainting the window can be switched live, for troubleshooting.
+
 ## 0.7.6
 
 - Glass covers the whole window, from a scan of every VS Code stylesheet: Settings, Keyboard Shortcuts, Chat, Peek, notebooks, output and terminal included.

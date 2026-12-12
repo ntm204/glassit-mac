@@ -180,6 +180,23 @@ test('runtime glasses only workbench windows and restores them when config disap
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(editor.vibrancy, 'under-window', 'unknown materials fall back to the default');
+  // keep: 'clear' repaints with the clear colour; 'none' lets VS Code's colour through.
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ keep: 'clear' }));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  editor.setBackgroundColor('#252526');
+  assert.equal(editor.background, '#00000000');
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ keep: 'none' }));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.equal(editor.background, '#00000000');
+  editor.setBackgroundColor('#252526');
+  assert.equal(editor.background, '#252526');
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({}));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  editor.setBackgroundColor('#252526');
+  assert.equal(editor.background, '#00000000');
   assert.equal(editor.opacity, 1, 'opacity from older builds is cleared');
   assert.equal(editor.webContents.css.size, 1);
   assert.equal([...editor.webContents.css.values()][0], 'body{background:transparent}');

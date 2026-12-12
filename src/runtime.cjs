@@ -55,9 +55,13 @@ function start(configFile, electron = require('electron')) {
 
   const cssFile = path.join(path.dirname(configFile), CSS_FILE);
   const readCSS = () => { try { return fs.readFileSync(cssFile, 'utf8'); } catch { return ''; } };
-  const readMaterial = () => {
-    const material = readJSON(path.join(path.dirname(configFile), LOOK_FILE))?.material;
-    return MATERIALS.has(material) ? material : VIBRANCY;
+  // glass.json: { material, keep } — keep is how GlassIt answers VS Code repainting the window:
+  // 'ignore' drops the repaint, 'clear' repaints with the clear colour, 'none' lets it through.
+  const KEEPS = new Set(['ignore', 'clear', 'none']);
+  const readLook = () => {
+    const look = readJSON(path.join(path.dirname(configFile), LOOK_FILE)) || {};
+    return { material: MATERIALS.has(look.material) ? look.material : VIBRANCY,
+      keep: KEEPS.has(look.keep) ? look.keep : 'ignore' };
   };
 
   async function insertCSS(win, record) {
@@ -73,15 +77,17 @@ function start(configFile, electron = require('electron')) {
     } catch (error) { report(error); }
   }
 
-  function glassOn(win, css, material) {
-    const existing = glassed.get(win);
+  function glassOn(win, css, look) {
+    const { material, keep } = look;
+    let existing = glassed.get(win);
+    if (existing && existing.keep !== keep) { glassOff(win); existing = undefined; }
     if (existing) {
       if (existing.material !== material) { existing.material = material; win.setVibrancy(material); }
       // Styles changed: swap them in place, without touching the window.
       if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
       return;
     }
-    const record = { key: undefined, background: undefined, css, material };
+    const record = { key: undefined, background: undefined, css, material, keep };
     try { record.background = win.getBackgroundColor(); } catch {}
     record.reload = () => { void insertCSS(win, record); };
     glassed.set(win, record);
@@ -93,9 +99,10 @@ function start(configFile, electron = require('electron')) {
     // the colour VS Code asked for, so turning glass off restores exactly that.
     record.ownSetter = Object.prototype.hasOwnProperty.call(win, 'setBackgroundColor');
     record.setBackgroundColor = win.setBackgroundColor;
-    win.setBackgroundColor = function (color) {
-      if (glassed.get(win) === record) { record.background = color; return; }
-      return record.setBackgroundColor.call(this, color);
+    if (keep !== 'none') win.setBackgroundColor = function (color) {
+      if (glassed.get(win) !== record) return record.setBackgroundColor.call(this, color);
+      record.background = color;
+      if (keep === 'clear') record.setBackgroundColor.call(this, CLEAR);
     };
     win.setVibrancy(material);
     record.setBackgroundColor.call(win, CLEAR);
@@ -111,8 +118,10 @@ function start(configFile, electron = require('electron')) {
     if (win.isDestroyed()) return;
     win.webContents.removeListener('did-finish-load', record.reload);
     if (record.key) win.webContents.removeInsertedCSS(record.key).catch(report);
-    if (record.ownSetter) win.setBackgroundColor = record.setBackgroundColor;
-    else delete win.setBackgroundColor;
+    if (record.keep !== 'none') {
+      if (record.ownSetter) win.setBackgroundColor = record.setBackgroundColor;
+      else delete win.setBackgroundColor;
+    }
     win.setVibrancy(null);
     if (record.background) win.setBackgroundColor(record.background);
   }
@@ -121,11 +130,11 @@ function start(configFile, electron = require('electron')) {
     if (closed) return;
     const glass = desiredGlass(readJSON(configFile));
     const css = glass ? readCSS() : '';
-    const material = glass ? readMaterial() : VIBRANCY;
+    const look = glass ? readLook() : null;
     for (const win of BrowserWindow.getAllWindows()) {
       try {
         if (!workbench(win)) continue;
-        if (glass) glassOn(win, css, material); else glassOff(win);
+        if (glass) glassOn(win, css, look); else glassOff(win);
       } catch (error) { report(error); }
     }
   }
@@ -153,7 +162,7 @@ function start(configFile, electron = require('electron')) {
       let probe = PROBE;
       try { probe = fs.readFileSync(path.join(path.dirname(configFile), AUDIT_FILE), 'utf8') || PROBE; } catch {}
       try { dom = await win.webContents.executeJavaScript(probe, true); } catch (error) { dom = { error: error.message }; }
-      windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record, material: record?.material ?? null,
+      windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record, material: record?.material ?? null, keep: record?.keep ?? null,
         cssLength: record?.css?.length ?? 0, cssKey: !!record?.key, wantedBackground: record?.background ?? null, dom });
     }
     try {

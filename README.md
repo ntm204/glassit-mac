@@ -16,17 +16,16 @@ Give Visual Studio Code the native macOS glass look. Panels turn translucent and
 
 | Part of VS Code | Look |
 |---|---|
-| Title bar, activity bar, side bars, tabs, status bar | Glass with a thin tint of your theme colour |
-| Editor and panel (terminal, problems, output) | Glass with a slightly stronger tint for long reading |
-| Command palette, menus, hovers, suggestions, find, notifications | Frosted: they blur whatever is behind them inside the window |
+| Title bar, activity bar, status bar | The frame: almost clear glass |
+| Side bars, chat, editor, panel, terminal | Work planes: sheets of glass with a fine light rim |
+| Text boxes, dropdowns, buttons, the open tab | Frosted controls with a light glass edge |
+| Sticky headers, Settings sheet, dialogs, menus, hovers, suggestions | Thick frosted glass that hides what is behind |
+| Webviews (Markdown preview, extension pages, chat panels) | Clear, so the pane's glass shows through |
+| Floating editor windows | The same glass as the main window |
 
-While glass is on, the terminal draws without GPU acceleration (`terminal.integrated.gpuAcceleration` is set to `off`) so its background can be clear. GlassIt gives your previous value back when you turn glass off, unless you changed it yourself in the meantime.
+Only backgrounds change. Text, icons, selections, diff and git colours keep your theme's exact colours. Glass stays on when VS Code is not the active app.
 
-Only backgrounds change. Text, icons, borders and selection colours keep the exact colours of your theme. The glass follows macOS Light and Dark appearance, and the tint follows your VS Code theme.
-
-There is nothing to tune. Use **Turn off GlassIt Mac** in the **Glass** menu to pause the effect and **Turn back on** to resume it.
-
-> Glass needs a light touch in themes that already use transparent colours. If a part looks too faint, tell us in an issue with the theme name.
+There is nothing to tune: one style, chosen by comparing captures over a real desktop. Use **Turn off GlassIt Mac** in the **Glass** menu to pause it and **Turn back on** to resume.
 
 ## Updates and recovery
 

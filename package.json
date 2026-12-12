@@ -2,7 +2,7 @@
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
   "description": "Keyboard controls for native Visual Studio Code window transparency on macOS.",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {

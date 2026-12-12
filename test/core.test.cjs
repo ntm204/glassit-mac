@@ -274,3 +274,15 @@ test('GlassIt keeps the chosen opacity through pause and repair without reloadin
   assert.equal(JSON.parse(fs.readFileSync(runtimeFile, 'utf8')).alpha, 233);
   assert.match(fs.readFileSync(f.file, 'utf8'), /new VS Code/);
 });
+
+test('removes files left by older versions and keeps everything else', t => {
+  const { LEGACY_FILES, removeLegacyFiles } = require('../src/legacy.cjs');
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'glassit-legacy-'));
+  t.after(() => fs.rmSync(storage, { recursive: true, force: true }));
+  for (const name of LEGACY_FILES) fs.writeFileSync(path.join(storage, name), '{}');
+  fs.writeFileSync(path.join(storage, 'runtime.json'), '{}');
+  fs.mkdirSync(path.join(storage, 'surface-rules.json.d'));
+  assert.deepEqual(removeLegacyFiles(storage).sort(), [...LEGACY_FILES].sort());
+  assert.deepEqual(fs.readdirSync(storage).sort(), ['runtime.json', 'surface-rules.json.d']);
+  assert.deepEqual(removeLegacyFiles(storage), []);
+});

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const patcher = require('./patcher.cjs');
 const { restoreRenderer } = require('./terminal.cjs');
+const { removeLegacyFiles } = require('./legacy.cjs');
 const { READY_FILE, SIGNAL_FILE } = require('./runtime.cjs');
 
 let heartbeat;
@@ -180,6 +181,10 @@ function activate(context) {
     inviteRestart('GlassIt Mac needs to restore transparency after its loader was removed.', 'Repair GlassIt Mac', 'repair');
   }
   safe(write)();
+  try {
+    const removed = removeLegacyFiles(storage);
+    if (removed.length) output.appendLine(`Removed files from older versions: ${removed.join(', ')}`);
+  } catch (error) { output.appendLine(`Could not remove old files: ${error.message}`); }
   void restoreRenderer(storage, vscode.workspace.getConfiguration('terminal.integrated'), vscode.ConfigurationTarget.Global)
     .catch(error => output.appendLine(`Could not restore the old terminal setting: ${error.message}`));
   heartbeat = setInterval(() => safe(write)(), 10000);

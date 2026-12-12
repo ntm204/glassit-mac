@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4
+
+- Remove files left by the wallpaper and surface styles of earlier versions.
+- README: explain what GlassIt changes in the VS Code app, including the code signature and Keychain prompts.
+
 ## 0.6.3
 
 - Simplified GlassIt Mac to focus on whole-window transparency. Removed wallpaper and glass styles.

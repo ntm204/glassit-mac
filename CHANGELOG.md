@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- Fix glass disappearing in 0.7.2: a background check misread the clear colour and rebuilt the glass every second.
+- Add a read-only diagnostic snapshot for troubleshooting.
+
 ## 0.7.2
 
 - Glass no longer disappears when you open or close the terminal or a panel. VS Code repaints the window background on layout changes; GlassIt now keeps it clear and restores VS Code's colour when you turn glass off.

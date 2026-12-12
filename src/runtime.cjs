@@ -7,6 +7,8 @@ const READY_FILE = 'runtime.ready.json';
 const VIBRANCY = 'under-window';
 const CLEAR = '#00000000';
 
+const DIAGNOSE_REQUEST = 'diagnose.request';
+const DIAGNOSE_RESULT = 'diagnose.json';
 const CSS_FILE = 'glass.css';   // written by the extension; re-read on every change, no restart needed
 
 function readJSON(file) {
@@ -32,7 +34,12 @@ function start(configFile, electron = require('electron')) {
   let pending;
   let watcher;
 
-  const report = error => console.warn('[GlassIt Mac]', error.message);
+  const errors = [];
+  const report = error => {
+    console.warn('[GlassIt Mac]', error.message);
+    errors.push(`${new Date().toISOString()} ${error.message}`);
+    if (errors.length > 20) errors.shift();
+  };
   const readyFile = path.join(path.dirname(configFile), READY_FILE);
   const runtimeHash = createHash('sha256').update(fs.readFileSync(__filename)).digest('hex');
 
@@ -61,13 +68,6 @@ function start(configFile, electron = require('electron')) {
   function glassOn(win, css) {
     const existing = glassed.get(win);
     if (existing) {
-      // Safety net: if anything else made the window opaque again, clear it once more.
-      try {
-        if (String(win.getBackgroundColor()).toLowerCase() !== CLEAR) {
-          win.setVibrancy(VIBRANCY);
-          existing.setBackgroundColor.call(win, CLEAR);
-        }
-      } catch (error) { report(error); }
       // Styles changed: swap them in place, without touching the window.
       if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
       return;
@@ -120,11 +120,42 @@ function start(configFile, electron = require('electron')) {
     }
   }
 
+  // Read-only snapshot of what the window really shows, written when the extension asks for it.
+  const PROBE = `(() => {
+    const pick = sel => { const el = document.querySelector(sel); if (!el) return null;
+      const cs = getComputedStyle(el); return { background: cs.backgroundColor, backdrop: cs.backdropFilter }; };
+    const sels = ['html','body','.monaco-workbench','.part.titlebar','.part.activitybar','.part.sidebar',
+      '.part.sidebar .pane-body','.part.auxiliarybar','.part.editor','.editor-group-container .editor-container',
+      '.monaco-editor-background','.part.panel','.xterm-viewport','.part.statusbar'];
+    const out = {}; for (const s of sels) out[s] = pick(s);
+    const child = document.querySelector('.monaco-workbench > *');
+    out.sideBarVar = child && getComputedStyle(child).getPropertyValue('--vscode-sideBar-background');
+    return out; })()`;
+  async function diagnose() {
+    const request = path.join(path.dirname(configFile), DIAGNOSE_REQUEST);
+    if (!fs.existsSync(request)) return;
+    try { fs.unlinkSync(request); } catch {}
+    const windows = [];
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!workbench(win)) continue;
+      const record = glassed.get(win);
+      let dom = null;
+      try { dom = await win.webContents.executeJavaScript(PROBE, true); } catch (error) { dom = { error: error.message }; }
+      windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record,
+        cssLength: record?.css?.length ?? 0, cssKey: !!record?.key, wantedBackground: record?.background ?? null, dom });
+    }
+    try {
+      fs.writeFileSync(path.join(path.dirname(configFile), DIAGNOSE_RESULT),
+        JSON.stringify({ at: new Date().toISOString(), runtime: runtimeHash.slice(0, 12), errors, windows }, null, 2), { mode: 0o600 });
+    } catch (error) { report(error); }
+  }
+
   function schedule() {
     if (closed || pending) return;
     pending = setImmediate(() => {
       pending = undefined;
       apply();
+      void diagnose();
     });
   }
 

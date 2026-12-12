@@ -184,10 +184,17 @@ test('runtime glasses only workbench windows and restores them when config disap
   // VS Code repaints the window background on layout changes; glass must survive it.
   editor.setBackgroundColor('#252526');
   assert.equal(editor.background, '#00000000');
-  // Anything else that makes the window opaque is corrected within a second.
-  editor.background = '#333333';
-  await new Promise(resolve=>setTimeout(resolve,1200));
-  assert.equal(editor.background, '#00000000');
+  // Diagnostics: a request file produces a read-only snapshot of the window.
+  editor.id = 7;
+  editor.webContents.executeJavaScript = async () => ({ body: { background: 'rgba(0, 0, 0, 0)' } });
+  fs.writeFileSync(path.join(f.app, 'diagnose.request'), '');
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  const report = JSON.parse(fs.readFileSync(path.join(f.app, 'diagnose.json'), 'utf8'));
+  assert.equal(report.windows.length, 1);
+  assert.equal(report.windows[0].glass, true);
+  assert.equal(report.windows[0].dom.body.background, 'rgba(0, 0, 0, 0)');
+  assert.equal(fs.existsSync(path.join(f.app, 'diagnose.request')), false);
   // A window reload drops inserted CSS; GlassIt adds it again.
   editor.webContents.css.clear();
   editor.webContents.emit('did-finish-load');

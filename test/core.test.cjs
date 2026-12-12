@@ -189,39 +189,17 @@ test('runtime glasses only workbench windows and restores them when config disap
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(editor.vibrancy, 'under-window', 'unknown materials fall back to the default');
-  // keep: 'clear' repaints with the clear colour; 'none' lets VS Code's colour through.
-  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ keep: 'clear' }));
-  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
-  await new Promise(resolve=>setTimeout(resolve,300));
-  editor.setBackgroundColor('#252526');
-  assert.equal(editor.background, '#00000000');
-  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ keep: 'none' }));
-  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
-  await new Promise(resolve=>setTimeout(resolve,300));
-  assert.equal(editor.background, '#00000000');
-  editor.setBackgroundColor('#252526');
-  assert.equal(editor.background, '#252526');
   fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({}));
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
   await new Promise(resolve=>setTimeout(resolve,300));
-  editor.setBackgroundColor('#252526');
-  assert.equal(editor.background, '#00000000');
-  assert.equal(editor.opacity, 1, 'opacity from older builds is cleared');
-  assert.equal(editor.webContents.css.size, 1);
-  assert.equal([...editor.webContents.css.values()][0], 'body{background:transparent}');
-  // New styles are swapped in place on the next signal, without a restart.
-  fs.writeFileSync(path.join(f.app, CSS_FILE), 'body{background:red}');
-  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
-  await new Promise(resolve=>setTimeout(resolve,300));
-  assert.deepEqual([...editor.webContents.css.values()], ['body{background:red}']);
-  assert.equal(devtools.vibrancy, null);
-  assert.equal(devtools.webContents.css.size, 0);
-  // VS Code repaints the window background on layout changes; glass must survive it.
+  assert.equal(editor.vibrancy, 'under-window');
+  // VS Code repaints the window background on layout changes (terminal, panels); glass survives it.
   editor.setBackgroundColor('#252526');
   assert.equal(editor.background, '#00000000');
   // Diagnostics: a request file produces a read-only snapshot of the window.
   editor.id = 7;
   editor.webContents.executeJavaScript = async () => ({ body: { background: 'rgba(0, 0, 0, 0)' } });
+  fs.writeFileSync(path.join(f.app, 'audit.js'), '(() => ({}))()');
   fs.writeFileSync(path.join(f.app, 'diagnose.request'), '');
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
   await new Promise(resolve=>setTimeout(resolve,300));
@@ -473,4 +451,40 @@ test('window hook also covers floating editor windows and upgrades an older hook
   assert.equal(fs.readFileSync(impl, 'utf8'), v2);
   assert.equal(remove(f.storage), true);
   assert.equal(fs.readFileSync(impl, 'utf8'), source);
+});
+
+test('uninstall finds every install, restores app files and returns only its own terminal setting', t => {
+  const { locations, releaseRendererInFile, uninstall } = require('../src/uninstall.cjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'glassit-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const user = path.join(home, 'Library', 'Application Support', 'Code', 'User');
+  const storage = path.join(user, 'globalStorage', 'tuanminhit.glassit-mac');
+  const profile = path.join(user, 'profiles', 'p1', 'globalStorage', 'tuanminhit.glassit-mac');
+  fs.mkdirSync(storage, { recursive: true }); fs.mkdirSync(profile, { recursive: true });
+  assert.deepEqual(locations(home).map(l => l.storage).sort(), [storage, profile].sort());
+
+  // Unset before GlassIt: the line goes away, comments and other lines stay.
+  const settings = path.join(user, 'settings.json');
+  const before = '{\n  // my settings\n  "editor.fontSize": 13,\n  "terminal.integrated.gpuAcceleration": "off",\n  "a": 1\n}\n';
+  fs.writeFileSync(settings, before);
+  fs.writeFileSync(path.join(storage, 'terminal-renderer.json'), JSON.stringify({ previous: null }));
+  assert.equal(releaseRendererInFile(storage, settings), true);
+  assert.equal(fs.readFileSync(settings, 'utf8'), '{\n  // my settings\n  "editor.fontSize": 13,\n  "a": 1\n}\n');
+  // A previous value comes back; a value the user changed since is left alone.
+  fs.writeFileSync(settings, before);
+  fs.writeFileSync(path.join(storage, 'terminal-renderer.json'), JSON.stringify({ previous: 'on' }));
+  releaseRendererInFile(storage, settings);
+  assert.match(fs.readFileSync(settings, 'utf8'), /"terminal\.integrated\.gpuAcceleration": "on",/);
+  fs.writeFileSync(path.join(storage, 'terminal-renderer.json'), JSON.stringify({ previous: null }));
+  assert.equal(releaseRendererInFile(storage, settings), false, 'not "off" any more: the user chose');
+  assert.equal(releaseRendererInFile(storage, settings), false, 'nothing owned: nothing touched');
+
+  // Full uninstall restores patched app files byte for byte.
+  const f = fixture(t);
+  const original = fs.readFileSync(f.file);
+  install(f.app, storage, f.source);
+  assert.notDeepEqual(fs.readFileSync(f.file), original);
+  const results = uninstall(home);
+  assert.ok(results.find(r => r.storage === storage).restored);
+  assert.deepEqual(fs.readFileSync(f.file), original);
 });

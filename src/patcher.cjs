@@ -105,7 +105,7 @@ function install(appRoot, storage, runtimeSource, { existingOnly = false } = {})
     }
   }
   if (existingOnly) return false;
-  if (original.includes('GLASSIT_MAC_') || /glassy|vscode-vibrancy|diffuse/i.test(original)) {
+  if (original.includes('GLASSIT_MAC_') || /glassy|vscode-vibrancy|diffuse|vs-glass/i.test(original)) {
     throw new Error('Another transparency patch or incomplete GlassIt patch was found. Remove it first.');
   }
   // Check app permissions before creating any patch records.

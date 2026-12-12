@@ -25,20 +25,17 @@ function activate(context) {
   status.command = 'glassitMac.controls';
   const terminalConfig = () => vscode.workspace.getConfiguration('terminal.integrated');
   const terminalTarget = vscode.ConfigurationTarget.Global;
-  // The runtime re-reads this file on every signal, so style updates need no restart.
+  // The runtime re-reads these files on every signal, so style updates need no restart.
+  const writeIfChanged = (name, text) => {
+    const file = path.join(storage, name);
+    try { if (fs.readFileSync(file, 'utf8') === text) return; } catch {}
+    patcher.atomicWrite(file, text);
+  };
   const writeStyles = () => {
-    const file = path.join(storage, CSS_FILE);
-    const look = path.join(storage, LOOK_FILE), lookText = JSON.stringify({ material: MATERIAL });
-    try { if (fs.readFileSync(look, 'utf8') !== lookText) patcher.atomicWrite(look, lookText); }
-    catch { patcher.atomicWrite(look, lookText); }
-    const webview = path.join(storage, WEBVIEW_CSS_FILE);
-    try { if (fs.readFileSync(webview, 'utf8') !== WEBVIEW_CSS) patcher.atomicWrite(webview, WEBVIEW_CSS); }
-    catch { patcher.atomicWrite(webview, WEBVIEW_CSS); }
-    const audit = path.join(storage, AUDIT_FILE);
-    try { if (fs.readFileSync(audit, 'utf8') !== AUDIT) patcher.atomicWrite(audit, AUDIT); }
-    catch { patcher.atomicWrite(audit, AUDIT); }
-    try { if (fs.readFileSync(file, 'utf8') === CSS) return; } catch {}
-    patcher.atomicWrite(file, CSS);
+    writeIfChanged(LOOK_FILE, JSON.stringify({ material: MATERIAL }));
+    writeIfChanged(WEBVIEW_CSS_FILE, WEBVIEW_CSS);
+    writeIfChanged(AUDIT_FILE, AUDIT);
+    writeIfChanged(CSS_FILE, CSS);
   };
   const signal = () => {
     try { fs.writeFileSync(signalFile, '1', { mode: 0o600 }); }

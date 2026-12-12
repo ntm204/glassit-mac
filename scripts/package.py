@@ -51,7 +51,7 @@ types=ET.Element('Types',{'xmlns':ct_ns})
 for ext,mime in [('json','application/json'),('cjs','application/javascript'),('md','text/markdown'),('vsixmanifest','text/xml'),('png','image/png')]:
  ET.SubElement(types,'Default',{'Extension':ext,'ContentType':mime})
 ET.SubElement(types,'Override',{'PartName':'/extension/LICENSE','ContentType':'text/plain'})
-files=['package.json','README.md','CHANGELOG.md','LICENSE',p['icon'],'assets/preview.png','scripts/restore.cjs']
+files=['package.json','README.md','CHANGELOG.md','LICENSE',p['icon'],'assets/preview.png','scripts/restore.cjs','scripts/uninstall.cjs']
 files += [str(f.relative_to(root)) for f in sorted((root/'src').glob('*.cjs'))]
 with ZipFile(out,'w',ZIP_DEFLATED) as z:
  z.writestr('[Content_Types].xml',ET.tostring(types,encoding='utf-8',xml_declaration=True))

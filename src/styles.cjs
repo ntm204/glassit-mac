@@ -7,11 +7,11 @@
 // Selections, hovers, buttons, badges, diff and git colours keep their meaning untouched.
 // The variable lists come from scanning every VS Code stylesheet (see src/audit.cjs).
 
-const TINT = 16;          // window chrome
-const EDITOR_TINT = 22;   // editor and panel, for long reading
-const INPUT_TINT = 45;    // text boxes: search, chat input, dropdowns
-const WIDGET_TINT = 72;   // floating layers above code
-const MATERIAL = 'hud';   // macOS glass material behind the window: hud lets the desktop show through clearly
+const TINT = 40;          // window chrome: enough to keep text crisp, light enough to see the glass
+const EDITOR_TINT = 50;   // editor and panel, for long reading
+const INPUT_TINT = 70;    // text boxes: search, chat input, dropdowns
+const WIDGET_TINT = 85;   // floating layers above code
+const MATERIAL = 'under-window';   // macOS glass material, chosen by comparing captures over a real desktop
 
 // Painted once, on the area itself.
 const AREAS = [
@@ -23,7 +23,7 @@ const AREAS = [
   ['.part.editor > .content', 'editor-background', EDITOR_TINT],
   ['.part.panel', 'panel-background', EDITOR_TINT],
   ['.part.statusbar', 'statusBar-background', TINT],
-  ['.tab.active', 'tab-activeBackground', TINT + 10],
+  ['.tab.active', 'tab-activeBackground', EDITOR_TINT],
 ];
 
 // Theme background variables that only fill an area: made clear, the area tint shows instead.

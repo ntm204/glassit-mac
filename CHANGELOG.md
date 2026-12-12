@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- No more dark blocks: sticky headers, the Settings header, modal sheets, menus and hovers are frosted with strong blur and a light tint instead of a dark theme colour.
+- Text boxes and dropdowns are clear frosted glass, lit by the theme's text colour, with a fine light edge.
+
 ## 0.8.1
 
 - Three clear layers of glass: surfaces, controls and floating layers.

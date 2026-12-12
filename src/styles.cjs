@@ -9,10 +9,10 @@
 
 const TINT = 40;          // window chrome: enough to keep text crisp, light enough to see the glass
 const EDITOR_TINT = 50;   // editor and panel, for long reading
-const INPUT_TINT = 40;    // controls: text boxes, dropdowns, chat input (frosted, with a glass edge)
-const STICKY_TINT = 85;   // sticky headers over scrolling content: clearly apart from what scrolls under them
-const MODAL_TINT = 90;    // floating sheets such as Settings: nothing behind them shows through
-const WIDGET_TINT = 85;   // floating layers above code
+const INPUT_TINT = 40;    // kept for buttons-adjacent controls that use theme input colours
+const STICKY_TINT = 30;   // sticky headers: a light theme tint, separated by strong blur rather than darkness
+const MODAL_TINT = 45;    // floating sheets such as Settings: frosted, never black
+const WIDGET_TINT = 45;   // menus, hovers, suggestions: frosted, never black
 const MATERIAL = 'under-window';   // macOS glass material, chosen by comparing captures over a real desktop
 
 // Painted once, on the area itself.
@@ -47,6 +47,8 @@ const STICKY_VARS = [
   'editorStickyScroll-background', 'sideBarStickyScroll-background', 'terminalStickyScroll-background',
   'outputViewStickyScroll-background', 'peekViewEditorStickyScroll-background',
 ];
+// Text boxes and dropdowns: a light frost made from the theme's text colour, never a dark block.
+const LIGHT_FROST = 'color-mix(in srgb, var(--vscode-foreground) 7%, transparent)';
 const INPUT_VARS = [
   'input-background', 'dropdown-background', 'inlineChatInput-background', 'agentsChatInput-background',
   'quickInput-background', 'editorCommentsWidget-replyInputBackground',
@@ -61,10 +63,8 @@ const WIDGET_VARS = [
 const SURFACES = Object.fromEntries([
   ...CLEAR_VARS.map(v => [v, 0]), ...STICKY_VARS.map(v => [v, STICKY_TINT]),
   ['editor-lineHighlightBackground', 50], ['badge-background', 85], ['activityBarBadge-background', 85], ['button-background', 80], ['button-hoverBackground', 85],
-  ['checkbox-background', INPUT_TINT], ['settings-textInputBackground', INPUT_TINT],
-  ['settings-numberInputBackground', INPUT_TINT], ['settings-dropdownBackground', INPUT_TINT],
-  ['settings-checkboxBackground', INPUT_TINT],
-  ...INPUT_VARS.map(v => [v, INPUT_TINT]), ...WIDGET_VARS.map(v => [v, WIDGET_TINT]),
+
+  ...WIDGET_VARS.map(v => [v, WIDGET_TINT]),
 ]);
 
 const name = key => '--glassit-' + key.replace(/[^a-z0-9]+/gi, '-');
@@ -72,13 +72,18 @@ const saved = [...new Set([...Object.keys(SURFACES), ...AREAS.map(a => a[1])])];
 // Keep the theme's value under a private name on the workbench, then redefine the theme
 // variable just below it. A variable cannot refer to itself, so the private copy is required.
 const keep = saved.map(key => `${name(key)}: var(--vscode-${key});`).join('\n  ');
-const glass = Object.entries(SURFACES).map(([key, percent]) => percent
+const CONTROL_VARS = [...INPUT_VARS, 'checkbox-background', 'settings-textInputBackground',
+  'settings-numberInputBackground', 'settings-dropdownBackground', 'settings-checkboxBackground'];
+const glass = [...Object.entries(SURFACES).map(([key, percent]) => percent
   ? `--vscode-${key}: color-mix(in srgb, var(${name(key)}) ${percent}%, transparent) !important;`
-  : `--vscode-${key}: transparent !important;`).join('\n  ');
+  : `--vscode-${key}: transparent !important;`),
+  ...CONTROL_VARS.map(key => `--vscode-${key}: ${LIGHT_FROST} !important;`)].join('\n  ');
 const areas = AREAS.map(([selector, key, percent]) =>
   `.monaco-workbench ${selector} { background-color: color-mix(in srgb, var(${name(key)}) ${percent}%, transparent) !important; }`).join('\n');
 
-const frosted = 'backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);';
+const frosted = 'backdrop-filter: blur(32px) saturate(1.9); -webkit-backdrop-filter: blur(32px) saturate(1.9);';
+// Sticky and floating layers: a light tint plus a little light, separated by strong blur instead of darkness.
+const frost = (key, percent) => `background-color: color-mix(in srgb, var(--vscode-foreground) 4%, color-mix(in srgb, var(${name(key)}) ${percent}%, transparent)) !important;`;
 // A hairline of light on the edge, the way Liquid Glass catches light. Follows the theme's text colour.
 const edge = 'box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);';
 
@@ -119,8 +124,8 @@ html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monac
 /* Modal editors (Settings and others opened as a floating sheet) and dialogs: thick frosted glass,
    so nothing behind them can be read through, with the page behind softly blurred. */
 .monaco-workbench .modal-editor-part, .monaco-workbench .monaco-dialog-box {
-  background-color: color-mix(in srgb, var(--glassit-editor-background) ${MODAL_TINT}%, transparent) !important;
-  backdrop-filter: blur(40px) saturate(1.8); -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  ${frost('editor-background', MODAL_TINT)}
+  backdrop-filter: blur(40px) saturate(1.9); -webkit-backdrop-filter: blur(40px) saturate(1.9);
   ${edge}
 }
 .monaco-workbench .monaco-modal-editor-block, .monaco-workbench .monaco-dialog-modal-block {
@@ -148,12 +153,12 @@ html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monac
 /* Sticky headers stay clearly apart from the content scrolling under them. */
 .monaco-workbench .monaco-tree-sticky-container, .monaco-workbench .monaco-tree-sticky-row,
 .monaco-workbench .chat-sticky-progress {
-  background-color: color-mix(in srgb, var(--glassit-sideBar-background) ${STICKY_TINT}%, transparent) !important;
+  ${frost('sideBar-background', STICKY_TINT)}
   ${frosted}
 }
 .monaco-workbench .part.editor .monaco-tree-sticky-container, .monaco-workbench .part.editor .monaco-tree-sticky-row,
 .monaco-workbench .monaco-editor .sticky-widget, .monaco-workbench .settings-editor .settings-header {
-  background-color: color-mix(in srgb, var(--glassit-editor-background) ${STICKY_TINT}%, transparent) !important;
+  ${frost('editor-background', STICKY_TINT)}
   ${frosted}
 }
 /* Panel and side bar title bars are filled with a gradient rather than a colour. */

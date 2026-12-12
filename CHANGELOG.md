@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4
+
+- The editor is glass too: Monaco's own background layers are now cleared.
+- Use the clearer `hud` glass material so your desktop shows through in dark mode.
+- Glass material and styles update live, without restarting VS Code.
+
 ## 0.7.3
 
 - Fix glass disappearing in 0.7.2: a background check misread the clear colour and rebuilt the glass every second.

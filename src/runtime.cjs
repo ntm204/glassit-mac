@@ -4,7 +4,10 @@ const { createHash } = require('node:crypto');
 
 const SIGNAL_FILE = 'runtime.signal';
 const READY_FILE = 'runtime.ready.json';
-const VIBRANCY = 'under-window';
+const VIBRANCY = 'under-window';   // used when glass.json names no material
+const MATERIALS = new Set(['titlebar', 'selection', 'menu', 'popover', 'sidebar', 'header', 'sheet', 'window',
+  'hud', 'fullscreen-ui', 'tooltip', 'content', 'under-window', 'under-page']);
+const LOOK_FILE = 'glass.json';    // { material }: re-read on every change, like the CSS
 const CLEAR = '#00000000';
 
 const DIAGNOSE_REQUEST = 'diagnose.request';
@@ -51,6 +54,10 @@ function start(configFile, electron = require('electron')) {
 
   const cssFile = path.join(path.dirname(configFile), CSS_FILE);
   const readCSS = () => { try { return fs.readFileSync(cssFile, 'utf8'); } catch { return ''; } };
+  const readMaterial = () => {
+    const material = readJSON(path.join(path.dirname(configFile), LOOK_FILE))?.material;
+    return MATERIALS.has(material) ? material : VIBRANCY;
+  };
 
   async function insertCSS(win, record) {
     const css = record.css;
@@ -65,14 +72,15 @@ function start(configFile, electron = require('electron')) {
     } catch (error) { report(error); }
   }
 
-  function glassOn(win, css) {
+  function glassOn(win, css, material) {
     const existing = glassed.get(win);
     if (existing) {
+      if (existing.material !== material) { existing.material = material; win.setVibrancy(material); }
       // Styles changed: swap them in place, without touching the window.
       if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
       return;
     }
-    const record = { key: undefined, background: undefined, css };
+    const record = { key: undefined, background: undefined, css, material };
     try { record.background = win.getBackgroundColor(); } catch {}
     record.reload = () => { void insertCSS(win, record); };
     glassed.set(win, record);
@@ -88,7 +96,7 @@ function start(configFile, electron = require('electron')) {
       if (glassed.get(win) === record) { record.background = color; return; }
       return record.setBackgroundColor.call(this, color);
     };
-    win.setVibrancy(VIBRANCY);
+    win.setVibrancy(material);
     record.setBackgroundColor.call(win, CLEAR);
     win.webContents.on('did-finish-load', record.reload);
     void insertCSS(win, record);
@@ -112,10 +120,11 @@ function start(configFile, electron = require('electron')) {
     if (closed) return;
     const glass = desiredGlass(readJSON(configFile));
     const css = glass ? readCSS() : '';
+    const material = glass ? readMaterial() : VIBRANCY;
     for (const win of BrowserWindow.getAllWindows()) {
       try {
         if (!workbench(win)) continue;
-        if (glass) glassOn(win, css); else glassOff(win);
+        if (glass) glassOn(win, css, material); else glassOff(win);
       } catch (error) { report(error); }
     }
   }
@@ -141,7 +150,7 @@ function start(configFile, electron = require('electron')) {
       const record = glassed.get(win);
       let dom = null;
       try { dom = await win.webContents.executeJavaScript(PROBE, true); } catch (error) { dom = { error: error.message }; }
-      windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record,
+      windows.push({ id: win.id, background: win.getBackgroundColor(), glass: !!record, material: record?.material ?? null,
         cssLength: record?.css?.length ?? 0, cssKey: !!record?.key, wantedBackground: record?.background ?? null, dom });
     }
     try {
@@ -203,4 +212,4 @@ function start(configFile, electron = require('electron')) {
     });
   }).catch(report);
 }
-module.exports = { desiredGlass, start, CSS_FILE, SIGNAL_FILE, READY_FILE };
+module.exports = { desiredGlass, start, CSS_FILE, LOOK_FILE, SIGNAL_FILE, READY_FILE };

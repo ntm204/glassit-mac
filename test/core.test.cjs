@@ -171,6 +171,15 @@ test('runtime glasses only workbench windows and restores them when config disap
   assert.equal(ready.hash, require('../src/patcher.cjs').hash(fs.readFileSync(f.source, 'utf8')));
   assert.equal(editor.vibrancy, 'under-window');
   assert.equal(editor.background, '#00000000');
+  // The material is read from glass.json and swapped without a restart.
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ material: 'hud' }));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.equal(editor.vibrancy, 'hud');
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ material: 'not-a-material' }));
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.equal(editor.vibrancy, 'under-window', 'unknown materials fall back to the default');
   assert.equal(editor.opacity, 1, 'opacity from older builds is cleared');
   assert.equal(editor.webContents.css.size, 1);
   assert.equal([...editor.webContents.css.values()][0], 'body{background:transparent}');

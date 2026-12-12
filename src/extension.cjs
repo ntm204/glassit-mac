@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const patcher = require('./patcher.cjs');
 const { restoreRenderer, takeRenderer, releaseRenderer } = require('./terminal.cjs');
-const { CSS } = require('./styles.cjs');
+const { CSS, MATERIAL } = require('./styles.cjs');
 const { removeLegacyFiles } = require('./legacy.cjs');
-const { READY_FILE, SIGNAL_FILE, CSS_FILE } = require('./runtime.cjs');
+const { READY_FILE, SIGNAL_FILE, CSS_FILE, LOOK_FILE } = require('./runtime.cjs');
 
 let heartbeat;
 
@@ -27,6 +27,9 @@ function activate(context) {
   // The runtime re-reads this file on every signal, so style updates need no restart.
   const writeStyles = () => {
     const file = path.join(storage, CSS_FILE);
+    const look = path.join(storage, LOOK_FILE), lookText = JSON.stringify({ material: MATERIAL });
+    try { if (fs.readFileSync(look, 'utf8') !== lookText) patcher.atomicWrite(look, lookText); }
+    catch { patcher.atomicWrite(look, lookText); }
     try { if (fs.readFileSync(file, 'utf8') === CSS) return; } catch {}
     patcher.atomicWrite(file, CSS);
   };

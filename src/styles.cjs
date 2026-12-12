@@ -5,7 +5,8 @@
 
 const TINT = 16;          // window chrome: title bar, activity bar, side bars, chat, tabs, status bar
 const EDITOR_TINT = 22;   // editor and panel, a touch more so long reading stays comfortable
-const WIDGET_TINT = 72;   // menus, command palette, hovers: frosted, they float above code
+const WIDGET_TINT = 72;
+const MATERIAL = 'hud';     // macOS glass material behind the window: hud lets the desktop show through clearly   // menus, command palette, hovers: frosted, they float above code
 
 // Theme background colour -> how much of it stays (0 = fully clear, the glass shows as is).
 const SURFACES = {
@@ -46,6 +47,15 @@ html, body, .monaco-workbench, .monaco-workbench .part,
 .monaco-workbench .terminal-outer-container, .monaco-workbench .terminal-groups-container {
   background-color: transparent !important;
 }
+/* Monaco redefines its own colour variables inside the editor, so clear its layers directly. */
+.monaco-workbench .monaco-grid-view, .monaco-workbench .split-view-view,
+.monaco-workbench .editor-group-container, .monaco-workbench .editor-container,
+.monaco-workbench .monaco-editor, .monaco-workbench .monaco-editor-background,
+.monaco-workbench .monaco-editor .margin, .monaco-workbench .monaco-editor .minimap,
+.monaco-workbench .monaco-editor .overflow-guard {
+  background-color: transparent !important;
+}
+.monaco-workbench .part.editor > .content { background-color: color-mix(in srgb, var(--glassit-editor-background) ${EDITOR_TINT}%, transparent) !important; }
 .monaco-workbench .part.titlebar { background-color: var(--vscode-titleBar-activeBackground) !important; }
 .monaco-workbench .part.titlebar.inactive { background-color: var(--vscode-titleBar-inactiveBackground) !important; }
 .monaco-workbench .part.activitybar { background-color: var(--vscode-activityBar-background) !important; }
@@ -61,4 +71,4 @@ html, body, .monaco-workbench, .monaco-workbench .part,
 }
 `;
 
-module.exports = { CSS, SURFACES, TINT, EDITOR_TINT, WIDGET_TINT };
+module.exports = { CSS, MATERIAL, SURFACES, TINT, EDITOR_TINT, WIDGET_TINT };

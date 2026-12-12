@@ -47,6 +47,17 @@ function start(configFile, electron = require('electron')) {
   const readyFile = path.join(path.dirname(configFile), READY_FILE);
   const runtimeHash = createHash('sha256').update(fs.readFileSync(__filename)).digest('hex');
 
+  // Called by the hook in out/mainImpl.js just before VS Code creates a window. A window only
+  // lets macOS glass through if it is created with vibrancy; 'active' keeps the glass when the
+  // window is not focused. The lease is not checked here: at launch the extension has not
+  // started yet, so the saved choice decides, and the live loop corrects it moments later.
+  globalThis.__glassitWindowOptions = options => {
+    try {
+      if (readJSON(configFile)?.enabled !== true) return options;
+      return { ...options, vibrancy: readLook().material, visualEffectState: 'active', backgroundColor: CLEAR };
+    } catch (error) { report(error); return options; }
+  };
+
   function workbench(win) {
     if (win.isDestroyed()) return false;
     const url = win.webContents.getURL();

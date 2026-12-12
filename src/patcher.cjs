@@ -4,6 +4,10 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const START = '\n/* GLASSIT_MAC_BEGIN_V1 */\n';
 const END = '\n/* GLASSIT_MAC_END_V1 */\n';
+const HOOK = '/*GLASSIT_MAC_HOOK_V1*/';
+// VS Code creates each window with `this._win=new <electron>.BrowserWindow(<options>)` in out/mainImpl.js.
+// macOS glass only shows through windows created with vibrancy, so GlassIt lets the runtime add it there.
+const WINDOW_CALL = /this\._win=new (\w+)\.BrowserWindow\((\w+)\)/g;
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
 const blockFor = storage => START + `import(${JSON.stringify(pathToFileURL(path.join(storage, 'runtime.cjs')).href)}).then(m => m.start(${JSON.stringify(path.join(storage, 'runtime.json'))})).catch(e => console.warn('[GlassIt Mac]', e.message));` + END;
 
@@ -24,6 +28,40 @@ function target(appRoot) {
   const file = path.join(appRoot, 'out', 'main.js');
   if (fs.lstatSync(file).isSymbolicLink()) throw new Error('Refusing to patch a symlink.');
   return file;
+}
+
+// Adds the window-options hook to out/mainImpl.js. Skipped (returns false) when the call site is not
+// found exactly once, so an unknown VS Code build is never guessed at; glass styles still apply.
+function hookWindows(appRoot, storage) {
+  const file = path.join(appRoot, 'out', 'mainImpl.js');
+  const manifestFile = path.join(storage, 'patch.json');
+  if (!fs.existsSync(file) || !fs.existsSync(manifestFile)) return false;
+  if (fs.lstatSync(file).isSymbolicLink()) return false;
+  const original = fs.readFileSync(file, 'utf8');
+  if (original.includes(HOOK)) return false;
+  const matches = original.match(WINDOW_CALL) || [];
+  if (matches.length !== 1) return false;
+  const patched = original.replace(WINDOW_CALL, (_m, electron, options) =>
+    `this._win=new ${electron}.BrowserWindow(${HOOK}(globalThis.__glassitWindowOptions?globalThis.__glassitWindowOptions(${options}):${options}))`);
+  fs.accessSync(file, fs.constants.W_OK);
+  const backup = path.join(storage, 'mainImpl-' + hash(original) + '.backup');
+  if (!fs.existsSync(backup)) atomicWrite(backup, original);
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  manifest.hook = { file, backup, originalHash: hash(original), patchedHash: hash(patched) };
+  atomicWrite(manifestFile, JSON.stringify(manifest, null, 2));
+  atomicWrite(file, patched, fs.statSync(file).mode & 0o777);
+  return true;
+}
+
+function unhookWindows(manifest) {
+  const h = manifest.hook;
+  if (!h || !fs.existsSync(h.file)) return false;
+  const current = fs.readFileSync(h.file, 'utf8');
+  if (!current.includes(HOOK) || hash(current) !== h.patchedHash) return false;   // updated or changed by others
+  const backup = fs.readFileSync(h.backup, 'utf8');
+  if (hash(backup) !== h.originalHash) throw new Error('Window hook backup checksum mismatch. No app files changed.');
+  atomicWrite(h.file, backup, fs.statSync(h.file).mode & 0o777);
+  return true;
 }
 
 function refreshRuntime(storage, runtimeSource) {
@@ -51,7 +89,8 @@ function install(appRoot, storage, runtimeSource, { existingOnly = false } = {})
       if (manifest.file !== file || manifest.patchedHash !== hash(original)) {
         throw new Error('Existing patch differs from its recorded version. Disable it before reinstalling.');
       }
-      return refreshRuntime(storage, runtimeSource);
+      const hooked = hookWindows(appRoot, storage);
+      return refreshRuntime(storage, runtimeSource) || hooked;
     }
   }
   if (existingOnly) return false;
@@ -69,6 +108,7 @@ function install(appRoot, storage, runtimeSource, { existingOnly = false } = {})
   refreshRuntime(storage, runtimeSource);
   atomicWrite(manifestFile, JSON.stringify({ file, backup, originalHash: hash(original), patchedHash: hash(patched), block }, null, 2));
   atomicWrite(file, patched, fs.statSync(file).mode & 0o777);
+  hookWindows(appRoot, storage);
   return true;
 }
 
@@ -76,6 +116,7 @@ function remove(storage) {
   const manifestFile = path.join(storage, 'patch.json');
   if (!fs.existsSync(manifestFile)) return false;
   const m = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  unhookWindows(m);
   const current = fs.readFileSync(m.file, 'utf8');
   if (!current.includes(START)) {
     // VS Code updated or the user already restored it: never restore an old build.
@@ -90,4 +131,4 @@ function remove(storage) {
   return true;
 }
 
-module.exports = { atomicWrite, install, remove, hash, START };
+module.exports = { atomicWrite, install, remove, hash, START, HOOK };

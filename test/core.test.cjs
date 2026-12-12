@@ -391,3 +391,51 @@ test('terminal renderer is borrowed while glass is on and returned exactly', asy
   assert.equal(await releaseRenderer(storage, config, 1), false);
   assert.equal(globalValue, 'auto');
 });
+
+test('window hook: added once, restored byte for byte, never guessed on unknown builds', t => {
+  const { HOOK } = require('../src/patcher.cjs');
+  const f = fixture(t);
+  const impl = path.join(f.app, 'out', 'mainImpl.js');
+  const source = 'a();ce("code/willCreateCodeBrowserWindow"),this._win=new kn.BrowserWindow(sn),b();\n';
+  fs.writeFileSync(impl, source);
+  install(f.app, f.storage, f.source);
+  const hooked = fs.readFileSync(impl, 'utf8');
+  assert.ok(hooked.includes(HOOK));
+  assert.match(hooked, /new kn\.BrowserWindow\(\/\*GLASSIT_MAC_HOOK_V1\*\/\(globalThis\.__glassitWindowOptions\?globalThis\.__glassitWindowOptions\(sn\):sn\)\)/);
+  // Without the runtime the expression is the original options object.
+  const sn = { width: 1 }; const kn = { BrowserWindow: function (o) { this.o = o; } }; let win;
+  (function () { eval(hooked.match(/this\._win=new[^,]+/)[0].replace('this._win', 'win')); })();
+  assert.equal(win.o, sn);
+  assert.equal(install(f.app, f.storage, f.source), false, 'second install changes nothing');
+  assert.equal(hooked.split(HOOK).length, 2);
+  assert.equal(remove(f.storage), true);
+  assert.equal(fs.readFileSync(impl, 'utf8'), source);
+
+  // A build with no call site, or with two, is left exactly as it is.
+  for (const other of ['no window here;\n', 'this._win=new a.BrowserWindow(b);this._win=new a.BrowserWindow(c);\n']) {
+    const g = fixture(t);
+    const file = path.join(g.app, 'out', 'mainImpl.js');
+    fs.writeFileSync(file, other);
+    install(g.app, g.storage, g.source);
+    assert.equal(fs.readFileSync(file, 'utf8'), other);
+    remove(g.storage);
+  }
+});
+
+test('runtime adds vibrancy to new windows only while glass is on', t => {
+  if (process.platform !== 'darwin') return t.skip('macOS runtime');
+  const { EventEmitter } = require('node:events');
+  const { start } = require('../src/runtime.cjs');
+  delete globalThis[Symbol.for('tuanminhit.glassit-mac.runtime')];
+  const f = fixture(t), file = path.join(f.app, 'state.json');
+  fs.writeFileSync(file, JSON.stringify({ enabled: true, updatedAt: 0 }));     // old lease: launch time
+  fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ material: 'hud' }));
+  const app = new EventEmitter(); app.whenReady = () => new Promise(() => {});
+  start(file, { app, BrowserWindow: { getAllWindows: () => [] } });
+  t.after(() => { delete globalThis.__glassitWindowOptions; delete globalThis[Symbol.for('tuanminhit.glassit-mac.runtime')]; });
+  const opts = globalThis.__glassitWindowOptions({ width: 800, backgroundColor: '#121314' });
+  assert.deepEqual(opts, { width: 800, backgroundColor: '#00000000', vibrancy: 'hud', visualEffectState: 'active' });
+  fs.writeFileSync(file, JSON.stringify({ enabled: false, updatedAt: Date.now() }));
+  const plain = { width: 800 };
+  assert.equal(globalThis.__glassitWindowOptions(plain), plain);
+});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Real glass: windows are now created with macOS vibrancy, so your desktop and other windows show through. Before, a window only gained vibrancy after it opened, and macOS kept it opaque.
+- Glass stays on when VS Code is not the active app.
+- GlassIt adds a one-line hook where VS Code creates its windows (`out/mainImpl.js`), backed up and restored exactly like the loader.
+
 ## 0.7.7
 
 - How GlassIt answers VS Code repainting the window can be switched live, for troubleshooting.

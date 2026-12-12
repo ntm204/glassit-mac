@@ -7,10 +7,10 @@
 // Selections, hovers, buttons, badges, diff and git colours keep their meaning untouched.
 // The variable lists come from scanning every VS Code stylesheet (see src/audit.cjs).
 
-const TINT = 40;          // window chrome: enough to keep text crisp, light enough to see the glass
-const EDITOR_TINT = 50;   // editor and panel, for long reading
+const TINT = 38;          // every area of the window: one even level, so no seams between parts
+const EDITOR_TINT = 38;   // same as the rest: the editor must not read as a darker block
 const INPUT_TINT = 40;    // kept for buttons-adjacent controls that use theme input colours
-const STICKY_TINT = 30;   // sticky headers: a light theme tint, separated by strong blur rather than darkness
+const STICKY_TINT = 85;   // sticky headers: thick glass that fully hides what scrolls under them
 const MODAL_TINT = 45;    // floating sheets such as Settings: frosted, never black
 const WIDGET_TINT = 45;   // menus, hovers, suggestions: frosted, never black
 const MATERIAL = 'under-window';   // macOS glass material, chosen by comparing captures over a real desktop
@@ -61,7 +61,7 @@ const WIDGET_VARS = [
 ];
 
 const SURFACES = Object.fromEntries([
-  ...CLEAR_VARS.map(v => [v, 0]), ...STICKY_VARS.map(v => [v, STICKY_TINT]),
+  ...CLEAR_VARS.map(v => [v, 0]), ...STICKY_VARS.map(v => [v, 0]), ['textPreformat-background', 35], ['textCodeBlock-background', 35],
   ['editor-lineHighlightBackground', 50], ['badge-background', 85], ['activityBarBadge-background', 85], ['button-background', 80], ['button-hoverBackground', 85],
 
   ...WIDGET_VARS.map(v => [v, WIDGET_TINT]),
@@ -83,6 +83,11 @@ const areas = AREAS.map(([selector, key, percent]) =>
 
 const frosted = 'backdrop-filter: blur(32px) saturate(1.9); -webkit-backdrop-filter: blur(32px) saturate(1.9);';
 // Sticky and floating layers: a light tint plus a little light, separated by strong blur instead of darkness.
+// Sticky layers must hide what scrolls under them (lists scroll on their own layer, so blur cannot
+// reach them). Their colour matches how the glass itself reads, a neutral grey lifted with the theme's
+// text colour, so they look like thicker glass rather than a dark band.
+const thickGlass = (key, percent) =>
+  `background-color: color-mix(in srgb, color-mix(in srgb, var(--vscode-foreground) 18%, var(${name(key)})) ${percent}%, transparent) !important; backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7);`;
 const frost = (key, percent) => `background-color: color-mix(in srgb, var(--vscode-foreground) 4%, color-mix(in srgb, var(${name(key)}) ${percent}%, transparent)) !important;`;
 // A hairline of light on the edge, the way Liquid Glass catches light. Follows the theme's text colour.
 const edge = 'box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 12%, transparent), inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);';
@@ -150,16 +155,17 @@ html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monac
 .monaco-workbench .monaco-button:not(.secondary):not(.codicon) {
   ${frosted} ${edge}
 }
-/* Sticky headers stay clearly apart from the content scrolling under them. */
+/* Sticky headers: content scrolling under them is blurred away, with no band of colour. */
 .monaco-workbench .monaco-tree-sticky-container, .monaco-workbench .monaco-tree-sticky-row,
-.monaco-workbench .chat-sticky-progress {
-  ${frost('sideBar-background', STICKY_TINT)}
-  ${frosted}
-}
 .monaco-workbench .part.editor .monaco-tree-sticky-container, .monaco-workbench .part.editor .monaco-tree-sticky-row,
-.monaco-workbench .monaco-editor .sticky-widget, .monaco-workbench .settings-editor .settings-header {
-  ${frost('editor-background', STICKY_TINT)}
-  ${frosted}
+.monaco-workbench .part .monaco-list .monaco-tree-sticky-container,
+.monaco-workbench .chat-sticky-progress, .monaco-workbench .monaco-editor .sticky-widget,
+.monaco-workbench .settings-editor .settings-header {
+  ${thickGlass('editor-background', STICKY_TINT)}
+}
+.monaco-workbench .part.sidebar .monaco-tree-sticky-container, .monaco-workbench .part.sidebar .monaco-tree-sticky-row,
+.monaco-workbench .part.auxiliarybar .monaco-tree-sticky-container, .monaco-workbench .chat-sticky-progress {
+  ${thickGlass('sideBar-background', STICKY_TINT)}
 }
 /* Panel and side bar title bars are filled with a gradient rather than a colour. */
 .monaco-workbench .part > .composite.title { background-image: none !important; }

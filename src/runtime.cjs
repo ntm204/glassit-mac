@@ -80,11 +80,20 @@ function start(configFile, electron = require('electron')) {
     if (!css) return;
     try {
       const key = await win.webContents.insertCSS(css, { cssOrigin: 'user' });
-      if (glassed.get(win) === record && record.css === css && !win.isDestroyed()) {
-        const old = record.key;
+      if (win.isDestroyed()) return;
+      record.keys.add(key);
+      if (glassed.get(win) === record && record.css === css) {
+        // Keep only the newest sheet: remove every earlier one, even if several swaps overlapped.
         record.key = key;
-        if (old && old !== key) await win.webContents.removeInsertedCSS(old);
-      } else if (!win.isDestroyed()) await win.webContents.removeInsertedCSS(key);
+        for (const old of [...record.keys]) {
+          if (old === key) continue;
+          record.keys.delete(old);
+          await win.webContents.removeInsertedCSS(old).catch(() => {});
+        }
+      } else {
+        record.keys.delete(key);
+        await win.webContents.removeInsertedCSS(key);
+      }
     } catch (error) { report(error); }
   }
 
@@ -98,9 +107,10 @@ function start(configFile, electron = require('electron')) {
       if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
       return;
     }
-    const record = { key: undefined, background: undefined, css, material, keep };
+    const record = { key: undefined, keys: new Set(), background: undefined, css, material, keep };
     try { record.background = win.getBackgroundColor(); } catch {}
-    record.reload = () => { void insertCSS(win, record); };
+    // A reload clears every inserted sheet, so forget the old keys before inserting again.
+    record.reload = () => { record.keys.clear(); record.key = undefined; void insertCSS(win, record); };
     glassed.set(win, record);
     known.add(win);
     // Builds up to 0.6.x faded the whole window; glass keeps the window itself opaque.
@@ -128,7 +138,8 @@ function start(configFile, electron = require('electron')) {
     known.delete(win);
     if (win.isDestroyed()) return;
     win.webContents.removeListener('did-finish-load', record.reload);
-    if (record.key) win.webContents.removeInsertedCSS(record.key).catch(report);
+    for (const key of record.keys) win.webContents.removeInsertedCSS(key).catch(report);
+    record.keys.clear();
     if (record.keep !== 'none') {
       if (record.ownSetter) win.setBackgroundColor = record.setBackgroundColor;
       else delete win.setBackgroundColor;

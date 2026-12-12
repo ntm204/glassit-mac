@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3
+
+- One even tint across the whole window, so the editor, tabs, side bars and chat no longer show darker seams.
+- Sticky headers (Settings, trees, editor, chat) are thick neutral glass that fully hides content scrolling under them, never a dark band.
+- Inline code in descriptions is light glass.
+- When styles change, every earlier style sheet is removed, so old looks can no longer linger.
+
 ## 0.8.2
 
 - No more dark blocks: sticky headers, the Settings header, modal sheets, menus and hovers are frosted with strong blur and a light tint instead of a dark theme colour.

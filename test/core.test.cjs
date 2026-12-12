@@ -162,6 +162,12 @@ test('runtime glasses only workbench windows and restores them when config disap
   };
   const editor=makeWindow('vscode-file://vscode-app/path/workbench/workbench.html');
   const devtools=makeWindow('devtools://devtools/bundled/inspector.html');
+  const ran = { webview: [], other: [] };
+  editor.webContents.mainFrame = { framesInSubtree: [
+    { url: 'vscode-webview://abc/index.html', executeJavaScript: async code => { ran.webview.push(code); } },
+    { url: 'https://example.com/', executeJavaScript: async code => { ran.other.push(code); } },
+  ] };
+  fs.writeFileSync(path.join(f.app, 'webview.css'), 'html{background:transparent}');
   t.after(()=>{app.emit('will-quit');delete globalThis[Symbol.for('tuanminhit.glassit-mac.runtime')];});
   start(file,{app,BrowserWindow:{getAllWindows:()=>[editor,devtools]}});
   await new Promise(resolve=>setTimeout(resolve,220));
@@ -171,6 +177,9 @@ test('runtime glasses only workbench windows and restores them when config disap
   assert.equal(ready.hash, require('../src/patcher.cjs').hash(fs.readFileSync(f.source, 'utf8')));
   assert.equal(editor.vibrancy, 'under-window');
   assert.equal(editor.background, '#00000000');
+  // Webviews get the clear sheet; other frames are never touched.
+  assert.ok(ran.webview.some(code => code.includes('html{background:transparent}')));
+  assert.equal(ran.other.length, 0);
   // The material is read from glass.json and swapped without a restart.
   fs.writeFileSync(path.join(f.app, 'glass.json'), JSON.stringify({ material: 'hud' }));
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
@@ -401,7 +410,7 @@ test('window hook: added once, restored byte for byte, never guessed on unknown 
   install(f.app, f.storage, f.source);
   const hooked = fs.readFileSync(impl, 'utf8');
   assert.ok(hooked.includes(HOOK));
-  assert.match(hooked, /new kn\.BrowserWindow\(\/\*GLASSIT_MAC_HOOK_V1\*\/\(globalThis\.__glassitWindowOptions\?globalThis\.__glassitWindowOptions\(sn\):sn\)\)/);
+  assert.match(hooked, /new kn\.BrowserWindow\(\/\*GLASSIT_MAC_HOOK_V2\*\/\(globalThis\.__glassitWindowOptions\?globalThis\.__glassitWindowOptions\(sn\):sn\)\)/);
   // Without the runtime the expression is the original options object.
   const sn = { width: 1 }; const kn = { BrowserWindow: function (o) { this.o = o; } }; let win;
   (function () { eval(hooked.match(/this\._win=new[^,]+/)[0].replace('this._win', 'win')); })();
@@ -438,4 +447,30 @@ test('runtime adds vibrancy to new windows only while glass is on', t => {
   fs.writeFileSync(file, JSON.stringify({ enabled: false, updatedAt: Date.now() }));
   const plain = { width: 800 };
   assert.equal(globalThis.__glassitWindowOptions(plain), plain);
+});
+
+test('window hook also covers floating editor windows and upgrades an older hook exactly', t => {
+  const { HOOK } = require('../src/patcher.cjs');
+  const f = fixture(t);
+  const impl = path.join(f.app, 'out', 'mainImpl.js');
+  const source = 'this._win=new kn.BrowserWindow(sn);x({action:"allow",overrideBrowserWindowOptions:this.auxiliaryWindowsMainService?.createWindow(s)});\n';
+  // Simulate a 0.8 install: hook V1 on the main window only, recorded in the manifest.
+  fs.writeFileSync(impl, source);
+  install(f.app, f.storage, f.source);
+  const v2 = fs.readFileSync(impl, 'utf8');
+  assert.equal(v2.split(HOOK).length, 3, 'main and floating windows are both hooked');
+  assert.match(v2, /overrideBrowserWindowOptions:\/\*GLASSIT_MAC_HOOK_V2\*\/\(globalThis\.__glassitWindowOptions\?globalThis\.__glassitWindowOptions\(this\.auxiliaryWindowsMainService\?\.createWindow\(s\)\)/);
+  assert.equal(remove(f.storage), true);
+  assert.equal(fs.readFileSync(impl, 'utf8'), source);
+  // Upgrade path: a V1-hooked file is restored to the original, then hooked as V2.
+  install(f.app, f.storage, f.source);
+  const m = JSON.parse(fs.readFileSync(path.join(f.storage, 'patch.json'), 'utf8'));
+  const v1 = source.replace('this._win=new kn.BrowserWindow(sn)', 'this._win=new kn.BrowserWindow(/*GLASSIT_MAC_HOOK_V1*/(globalThis.__glassitWindowOptions?globalThis.__glassitWindowOptions(sn):sn))');
+  fs.writeFileSync(impl, v1);
+  m.hook.patchedHash = require('../src/patcher.cjs').hash(v1);
+  fs.writeFileSync(path.join(f.storage, 'patch.json'), JSON.stringify(m));
+  install(f.app, f.storage, f.source, { existingOnly: true });
+  assert.equal(fs.readFileSync(impl, 'utf8'), v2);
+  assert.equal(remove(f.storage), true);
+  assert.equal(fs.readFileSync(impl, 'utf8'), source);
 });

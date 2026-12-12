@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const patcher = require('./patcher.cjs');
 const { restoreRenderer, takeRenderer, releaseRenderer } = require('./terminal.cjs');
-const { CSS, MATERIAL } = require('./styles.cjs');
+const { CSS, WEBVIEW_CSS, MATERIAL } = require('./styles.cjs');
 const { removeLegacyFiles } = require('./legacy.cjs');
-const { READY_FILE, SIGNAL_FILE, CSS_FILE, LOOK_FILE, AUDIT_FILE } = require('./runtime.cjs');
+const { READY_FILE, SIGNAL_FILE, CSS_FILE, WEBVIEW_CSS_FILE, LOOK_FILE, AUDIT_FILE } = require('./runtime.cjs');
 const { AUDIT } = require('./audit.cjs');
 
 let heartbeat;
@@ -31,6 +31,9 @@ function activate(context) {
     const look = path.join(storage, LOOK_FILE), lookText = JSON.stringify({ material: MATERIAL });
     try { if (fs.readFileSync(look, 'utf8') !== lookText) patcher.atomicWrite(look, lookText); }
     catch { patcher.atomicWrite(look, lookText); }
+    const webview = path.join(storage, WEBVIEW_CSS_FILE);
+    try { if (fs.readFileSync(webview, 'utf8') !== WEBVIEW_CSS) patcher.atomicWrite(webview, WEBVIEW_CSS); }
+    catch { patcher.atomicWrite(webview, WEBVIEW_CSS); }
     const audit = path.join(storage, AUDIT_FILE);
     try { if (fs.readFileSync(audit, 'utf8') !== AUDIT) patcher.atomicWrite(audit, AUDIT); }
     catch { patcher.atomicWrite(audit, AUDIT); }

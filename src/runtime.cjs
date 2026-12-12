@@ -13,7 +13,8 @@ const CLEAR = '#00000000';
 const DIAGNOSE_REQUEST = 'diagnose.request';
 const DIAGNOSE_RESULT = 'diagnose.json';
 const AUDIT_FILE = 'audit.js';      // read-only page scan, written by the extension; replaces the built-in probe
-const CSS_FILE = 'glass.css';   // written by the extension; re-read on every change, no restart needed
+const CSS_FILE = 'glass.css';
+const WEBVIEW_CSS_FILE = 'webview.css';   // styles adopted into every webview frame (their own documents)   // written by the extension; re-read on every change, no restart needed
 
 function readJSON(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return undefined; }
@@ -53,19 +54,51 @@ function start(configFile, electron = require('electron')) {
   // started yet, so the saved choice decides, and the live loop corrects it moments later.
   globalThis.__glassitWindowOptions = options => {
     try {
-      if (readJSON(configFile)?.enabled !== true) return options;
+      if (!options || readJSON(configFile)?.enabled !== true) return options;
       return { ...options, vibrancy: readLook().material, visualEffectState: 'active', backgroundColor: CLEAR };
     } catch (error) { report(error); return options; }
   };
 
+  // Workbench windows, plus floating editor windows: VS Code only lets them open as about:blank
+  // children of a workbench, and their DOM mirrors the workbench, so the same glass applies.
   function workbench(win) {
     if (win.isDestroyed()) return false;
     const url = win.webContents.getURL();
+    if (url === 'about:blank' || url === '') return auxiliary.has(win);
     return /^(file|vscode-file):/.test(url) && /\/workbench\/workbench\.html(?:[?#]|$)/.test(url);
+  }
+  // Floating editor windows: only windows a workbench window itself opens.
+  const auxiliary = new WeakSet();
+  const watchedOpeners = new WeakSet();
+  function watchOpener(win) {
+    if (watchedOpeners.has(win)) return;
+    watchedOpeners.add(win);
+    win.webContents.on?.('did-create-window', child => { auxiliary.add(child); schedule(); });
   }
 
   const cssFile = path.join(path.dirname(configFile), CSS_FILE);
   const readCSS = () => { try { return fs.readFileSync(cssFile, 'utf8'); } catch { return ''; } };
+  const readWebviewCSS = () => { try { return fs.readFileSync(path.join(path.dirname(configFile), WEBVIEW_CSS_FILE), 'utf8'); } catch { return ''; } };
+
+  // Webviews (Markdown preview, extension pages, chat panels) are separate documents that paint their
+  // own background, so the workbench styles cannot reach them. Adopt one constructed sheet into each
+  // webview frame; a webview's Content Security Policy does not govern constructed sheets. Idempotent:
+  // the page keeps the sheet and only replaces its text when it changed. An empty text removes the look.
+  const adopt = css => `(() => { const css = ${JSON.stringify(css)};
+    let sheet = window.__glassitSheet;
+    if (!sheet) { if (!css) return; sheet = window.__glassitSheet = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }
+    if (window.__glassitCSS !== css) { sheet.replaceSync(css); window.__glassitCSS = css; } })()`;
+  function styleWebviews(win, css) {
+    let frames = [];
+    try { frames = win.webContents.mainFrame?.framesInSubtree || []; } catch { return; }
+    for (const frame of frames) {
+      try {
+        if (!/^vscode-webview:/.test(frame.url)) continue;
+        frame.executeJavaScript(adopt(css)).catch(() => {});
+      } catch {}
+    }
+  }
   // glass.json: { material, keep } — keep is how GlassIt answers VS Code repainting the window:
   // 'ignore' drops the repaint, 'clear' repaints with the clear colour, 'none' lets it through.
   const KEEPS = new Set(['ignore', 'clear', 'none']);
@@ -153,10 +186,13 @@ function start(configFile, electron = require('electron')) {
     const glass = desiredGlass(readJSON(configFile));
     const css = glass ? readCSS() : '';
     const look = glass ? readLook() : null;
+    const webviewCSS = glass ? readWebviewCSS() : '';
     for (const win of BrowserWindow.getAllWindows()) {
       try {
         if (!workbench(win)) continue;
+        if (!auxiliary.has(win)) watchOpener(win);
         if (glass) glassOn(win, css, look); else glassOff(win);
+        styleWebviews(win, webviewCSS);
       } catch (error) { report(error); }
     }
   }
@@ -246,4 +282,4 @@ function start(configFile, electron = require('electron')) {
     });
   }).catch(report);
 }
-module.exports = { desiredGlass, start, AUDIT_FILE, CSS_FILE, LOOK_FILE, SIGNAL_FILE, READY_FILE };
+module.exports = { desiredGlass, start, AUDIT_FILE, CSS_FILE, WEBVIEW_CSS_FILE, LOOK_FILE, SIGNAL_FILE, READY_FILE };

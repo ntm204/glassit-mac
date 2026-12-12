@@ -7,8 +7,8 @@
 // Selections, hovers, buttons, badges, diff and git colours keep their meaning untouched.
 // The variable lists come from scanning every VS Code stylesheet (see src/audit.cjs).
 
-const TINT = 38;          // every area of the window: one even level, so no seams between parts
-const EDITOR_TINT = 38;   // same as the rest: the editor must not read as a darker block
+const TINT = 26;          // the frame (title bar, activity bar, status bar): almost clear glass
+const EDITOR_TINT = 40;   // work planes (side bars, chat, editor, panel): sheets of glass with a light rim
 const INPUT_TINT = 40;    // kept for buttons-adjacent controls that use theme input colours
 const STICKY_TINT = 85;   // sticky headers: thick glass that fully hides what scrolls under them
 const MODAL_TINT = 45;    // floating sheets such as Settings: frosted, never black
@@ -20,8 +20,8 @@ const AREAS = [
   ['.part.titlebar', 'titleBar-activeBackground', TINT],
   ['.part.titlebar.inactive', 'titleBar-inactiveBackground', TINT],
   ['.part.activitybar', 'activityBar-background', TINT],
-  ['.part.sidebar', 'sideBar-background', TINT],
-  ['.part.auxiliarybar', 'sideBar-background', TINT],
+  ['.part.sidebar', 'sideBar-background', EDITOR_TINT],
+  ['.part.auxiliarybar', 'sideBar-background', EDITOR_TINT],
   ['.part.editor > .content', 'editor-background', EDITOR_TINT],
   ['.part.panel', 'panel-background', EDITOR_TINT],
   ['.part.statusbar', 'statusBar-background', TINT],
@@ -167,6 +167,21 @@ html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monac
 .monaco-workbench .part.auxiliarybar .monaco-tree-sticky-container, .monaco-workbench .chat-sticky-progress {
   ${thickGlass('sideBar-background', STICKY_TINT)}
 }
+/* Work planes float in the frame: each sheet catches light on its rim. The rim replaces VS Code's
+   dark 1px part borders (drawn as gradients), which read as seams on glass. */
+.monaco-workbench .part.sidebar, .monaco-workbench .part.auxiliarybar,
+.monaco-workbench .part.editor > .content, .monaco-workbench .part.panel {
+  background-image: none !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 9%, transparent),
+              inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 12%, transparent) !important;
+}
+.monaco-workbench .part.titlebar, .monaco-workbench .part.activitybar, .monaco-workbench .part.statusbar {
+  background-image: none !important;
+}
+/* Webview hosts: the frame element itself stays clear; the pane under it paints the glass. */
+.monaco-workbench .webview, .monaco-workbench iframe.webview, .monaco-workbench .webview-container {
+  background-color: transparent !important;
+}
 /* Panel and side bar title bars are filled with a gradient rather than a colour. */
 .monaco-workbench .part > .composite.title { background-image: none !important; }
 ${areas}
@@ -179,4 +194,7 @@ ${areas}
 }
 `;
 
-module.exports = { CSS, MATERIAL, SURFACES, AREAS, TINT, EDITOR_TINT, INPUT_TINT, STICKY_TINT, MODAL_TINT, WIDGET_TINT };
+// Inside every webview: let the pane's glass show through instead of the theme's solid page colour.
+const WEBVIEW_CSS = `html, body { background-color: transparent !important; }`;
+
+module.exports = { CSS, WEBVIEW_CSS, MATERIAL, SURFACES, AREAS, TINT, EDITOR_TINT, INPUT_TINT, STICKY_TINT, MODAL_TINT, WIDGET_TINT };

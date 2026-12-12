@@ -4,10 +4,14 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const START = '\n/* GLASSIT_MAC_BEGIN_V1 */\n';
 const END = '\n/* GLASSIT_MAC_END_V1 */\n';
-const HOOK = '/*GLASSIT_MAC_HOOK_V1*/';
+const HOOK = '/*GLASSIT_MAC_HOOK_V2*/';
+const OLD_HOOKS = ['/*GLASSIT_MAC_HOOK_V1*/'];
 // VS Code creates each window with `this._win=new <electron>.BrowserWindow(<options>)` in out/mainImpl.js.
 // macOS glass only shows through windows created with vibrancy, so GlassIt lets the runtime add it there.
 const WINDOW_CALL = /this\._win=new (\w+)\.BrowserWindow\((\w+)\)/g;
+// Floating editor windows are opened as about:blank children with options from this call.
+const AUX_CALL = /overrideBrowserWindowOptions:(this\.auxiliaryWindowsMainService\?\.createWindow\(\w+\))/g;
+const wrap = options => `${HOOK}(globalThis.__glassitWindowOptions?globalThis.__glassitWindowOptions(${options}):${options})`;
 const hash = text => crypto.createHash('sha256').update(text).digest('hex');
 const blockFor = storage => START + `import(${JSON.stringify(pathToFileURL(path.join(storage, 'runtime.cjs')).href)}).then(m => m.start(${JSON.stringify(path.join(storage, 'runtime.json'))})).catch(e => console.warn('[GlassIt Mac]', e.message));` + END;
 
@@ -37,12 +41,19 @@ function hookWindows(appRoot, storage) {
   const manifestFile = path.join(storage, 'patch.json');
   if (!fs.existsSync(file) || !fs.existsSync(manifestFile)) return false;
   if (fs.lstatSync(file).isSymbolicLink()) return false;
-  const original = fs.readFileSync(file, 'utf8');
+  let original = fs.readFileSync(file, 'utf8');
   if (original.includes(HOOK)) return false;
+  if (OLD_HOOKS.some(old => original.includes(old))) {
+    // An earlier GlassIt hook: put the exact original back first, then hook again.
+    if (!unhookWindows(JSON.parse(fs.readFileSync(manifestFile, 'utf8')))) return false;
+    original = fs.readFileSync(file, 'utf8');
+  }
   const matches = original.match(WINDOW_CALL) || [];
   if (matches.length !== 1) return false;
-  const patched = original.replace(WINDOW_CALL, (_m, electron, options) =>
-    `this._win=new ${electron}.BrowserWindow(${HOOK}(globalThis.__glassitWindowOptions?globalThis.__glassitWindowOptions(${options}):${options}))`);
+  let patched = original.replace(WINDOW_CALL, (_m, electron, options) => `this._win=new ${electron}.BrowserWindow(${wrap(options)})`);
+  if ((patched.match(AUX_CALL) || []).length === 1) {
+    patched = patched.replace(AUX_CALL, (_m, call) => `overrideBrowserWindowOptions:${wrap(call)}`);
+  }
   fs.accessSync(file, fs.constants.W_OK);
   const backup = path.join(storage, 'mainImpl-' + hash(original) + '.backup');
   if (!fs.existsSync(backup)) atomicWrite(backup, original);
@@ -57,7 +68,7 @@ function unhookWindows(manifest) {
   const h = manifest.hook;
   if (!h || !fs.existsSync(h.file)) return false;
   const current = fs.readFileSync(h.file, 'utf8');
-  if (!current.includes(HOOK) || hash(current) !== h.patchedHash) return false;   // updated or changed by others
+  if (![HOOK, ...OLD_HOOKS].some(mark => current.includes(mark)) || hash(current) !== h.patchedHash) return false;   // updated or changed by others
   const backup = fs.readFileSync(h.backup, 'utf8');
   if (hash(backup) !== h.originalHash) throw new Error('Window hook backup checksum mismatch. No app files changed.');
   atomicWrite(h.file, backup, fs.statSync(h.file).mode & 0o777);

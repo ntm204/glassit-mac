@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Liquid Glass layout: the frame (title bar, activity bar, status bar) is almost clear, and the work planes (side bars, chat, editor, panel) are sheets of glass with a fine light rim instead of dark borders.
+- Webviews are glass too: Markdown preview, extension pages and chat panels drop their solid page colour, through a stylesheet adopted into each webview (no workbench files edited).
+- Floating editor windows get the same glass: the window hook now also covers the windows VS Code opens for them.
+- Upgrading from 0.8 restores the earlier hook byte for byte before adding the new one.
+
 ## 0.8.3
 
 - One even tint across the whole window, so the editor, tabs, side bars and chat no longer show darker seams.

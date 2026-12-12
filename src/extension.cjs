@@ -28,14 +28,9 @@ function activate(context) {
   const read = () => {
     let previous;
     try { previous = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch {}
-    const configuredAlpha = config().get('alpha', 235);
-    const alpha = previous?.configured?.alpha === configuredAlpha && Number.isFinite(previous.alpha)
-      ? previous.alpha : configuredAlpha;
     return {
       enabled: previous?.enabled ?? enabled,
       repairNeeded: previous?.repairNeeded === true,
-      alpha,
-      configured: { alpha: configuredAlpha },
     };
   };
   const write = (changes = {}, current = read()) => {
@@ -99,13 +94,6 @@ function activate(context) {
       label: hasLoader() && !needsRestart() ? 'Turn on GlassIt Mac' : 'Enable GlassIt Mac',
       command: 'enable',
     });
-    if (state.enabled) {
-      items.push(
-        { label: 'Increase transparency', description: '⌘⌥Z', command: 'increase' },
-        { label: 'Decrease transparency', description: '⌘⌥C', command: 'decrease' },
-      );
-      if (state.alpha < 255) items.push({ label: 'Reset window opacity', description: '⌘⌥X', command: 'reset' });
-    }
     if (state.enabled || state.repairNeeded) items.push({ label: 'Turn off GlassIt Mac', command: 'disable' });
     else if (hasLoader()) items.push({ label: 'Remove GlassIt loader', command: 'restore' });
     await openMenu('GlassIt Mac', items);
@@ -146,18 +134,6 @@ function activate(context) {
       removed ? 'GlassIt Mac is off. The VS Code loader was removed.' : 'GlassIt Mac is off.',
     );
   });
-  const adjust = (value, relative = false) => {
-    const current = read();
-    if (!current.enabled) {
-      vscode.window.showInformationMessage('Open the Glass menu to enable GlassIt Mac.');
-      return;
-    }
-    const alpha = Math.max(80, Math.min(255, Math.round(relative ? current.alpha + value : value)));
-    if (alpha !== current.alpha) write({ alpha }, current);
-  };
-  register('increase', () => adjust(-config().get('step', 2), true));
-  register('decrease', () => adjust(config().get('step', 2), true));
-  register('reset', () => adjust(255));
   context.subscriptions.push(status, output, vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('glassitMac')) void safe(write)();
   }));

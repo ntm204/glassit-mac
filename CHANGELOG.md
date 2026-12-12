@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- New look: native macOS glass (vibrancy) behind VS Code. Panels are translucent; text, icons and code stay fully opaque.
+- Menus, the command palette, hovers, suggestions and notifications are frosted.
+- Removed the window opacity controls, their shortcuts and the `glassitMac.alpha` and `glassitMac.step` settings. Windows faded by earlier versions return to full opacity.
+
 ## 0.6.4
 
 - Remove files left by the wallpaper and surface styles of earlier versions.

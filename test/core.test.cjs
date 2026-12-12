@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { install, remove, START } = require('../src/patcher.cjs');
-const { desiredOpacity } = require('../src/runtime.cjs');
+const { desiredGlass, CSS } = require('../src/runtime.cjs');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glassit-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -101,14 +101,17 @@ test('unsupported bootstrap and known conflicting patches rejected', t => {
   fs.writeFileSync(path.join(f.app,'package.json'),'{"type":"commonjs"}');
   assert.throws(()=>install(f.app,f.storage,f.source),/Unsupported/);
 });
-test('runtime fails opaque for stale, disabled, corrupt, or future config', () => {
+test('runtime turns glass off for stale, disabled, corrupt, or future config', () => {
   const now=100000;
-  assert.equal(desiredOpacity({enabled:true,alpha:235,updatedAt:now},now),235/255);
-  for (const state of [null,{}, {enabled:false,alpha:90,updatedAt:now},
-    {enabled:true,alpha:90,updatedAt:0}, {enabled:true,alpha:'90',updatedAt:now},
-    {enabled:true,alpha:90,updatedAt:now+10000}]) assert.equal(desiredOpacity(state,now),1);
-  assert.equal(desiredOpacity({enabled:true,alpha:1,updatedAt:now},now),80/255);
-  assert.equal(desiredOpacity({enabled:true,alpha:999,updatedAt:now},now),1);
+  assert.equal(desiredGlass({enabled:true,updatedAt:now},now),true);
+  for (const state of [null,{}, {enabled:false,updatedAt:now}, {enabled:'true',updatedAt:now},
+    {enabled:true,updatedAt:0}, {enabled:true,updatedAt:now+10000}]) assert.equal(desiredGlass(state,now),false);
+});
+test('glass styles change backgrounds only, never text or whole-window opacity', () => {
+  assert.doesNotMatch(CSS, /(^|[;{\s])(opacity|color)\s*:/m);
+  assert.doesNotMatch(CSS, /filter:\s*(opacity|blur)[^;]*;[^}]*\.monaco-editor\s*\{/);
+  for (const part of ['titlebar','activitybar','sidebar','auxiliarybar','panel','statusbar'])
+    assert.match(CSS, new RegExp(`\\.part\\.${part}\\b`));
 });
 
 test('public publisher adopts the exact old local patch and restores cleanly', t => {
@@ -132,16 +135,24 @@ test('migration refuses an altered local bootstrap', t => {
   assert.deepEqual(fs.readFileSync(f.file),before);
 });
 
-test('runtime changes only workbench windows and resets when config disappears', async t => {
+test('runtime glasses only workbench windows and restores them when config disappears', async t => {
   if (process.platform !== 'darwin') return t.skip('macOS runtime');
   const { EventEmitter } = require('node:events');
   const { start, SIGNAL_FILE, READY_FILE } = require('../src/runtime.cjs');
   const { atomicWrite } = require('../src/patcher.cjs');
   const f=fixture(t), file=path.join(f.app,'state.json');
-  fs.writeFileSync(file,JSON.stringify({enabled:true,alpha:200,updatedAt:Date.now()}));
+  fs.writeFileSync(file,JSON.stringify({enabled:true,updatedAt:Date.now()}));
   const app=new EventEmitter(); app.whenReady=()=>Promise.resolve();
-  const makeWindow = url => ({opacity:1,isDestroyed:()=>false,webContents:{getURL:()=>url},
-    getOpacity(){return this.opacity;},setOpacity(value){this.opacity=value;}});
+  const makeWindow = url => {
+    const contents = new EventEmitter();
+    Object.assign(contents, { css: new Map(), next: 0, getURL: () => url,
+      async insertCSS(css) { const key = 'k' + (++this.next); this.css.set(key, css); return key; },
+      async removeInsertedCSS(key) { this.css.delete(key); } });
+    return { opacity: 200 / 255, vibrancy: null, background: '#1E1E1E', isDestroyed: () => false, webContents: contents,
+      getOpacity() { return this.opacity; }, setOpacity(v) { this.opacity = v; },
+      setVibrancy(v) { this.vibrancy = v; }, getBackgroundColor() { return this.background; },
+      setBackgroundColor(v) { this.background = v; } };
+  };
   const editor=makeWindow('vscode-file://vscode-app/path/workbench/workbench.html');
   const devtools=makeWindow('devtools://devtools/bundled/inspector.html');
   t.after(()=>{app.emit('will-quit');delete globalThis[Symbol.for('tuanminhit.glassit-mac.runtime')];});
@@ -151,25 +162,36 @@ test('runtime changes only workbench windows and resets when config disappears',
   const ready = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
   assert.equal(ready.pid, process.pid);
   assert.equal(ready.hash, require('../src/patcher.cjs').hash(fs.readFileSync(f.source, 'utf8')));
-  assert.ok(Math.abs(editor.opacity-200/255)<0.002);
-  assert.equal(devtools.opacity,1);
-  let updateTimer;
-  const signalled = new Promise((resolve, reject) => {
-    updateTimer = setTimeout(() => reject(new Error('No opacity update from file notification')), 600);
-    editor.setOpacity = value => { editor.opacity = value; resolve(value); };
-  });
-  atomicWrite(file, JSON.stringify({enabled:true,alpha:198,updatedAt:Date.now()}));
+  assert.equal(editor.vibrancy, 'under-window');
+  assert.equal(editor.background, '#00000000');
+  assert.equal(editor.opacity, 1, 'opacity from older builds is cleared');
+  assert.equal(editor.webContents.css.size, 1);
+  assert.equal(devtools.vibrancy, null);
+  assert.equal(devtools.webContents.css.size, 0);
+  // A window reload drops inserted CSS; GlassIt adds it again.
+  editor.webContents.css.clear();
+  editor.webContents.emit('did-finish-load');
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(editor.webContents.css.size, 1);
+  // Turning off through the signal file restores the window right away.
+  atomicWrite(file, JSON.stringify({enabled:false,updatedAt:Date.now()}));
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
-  try { assert.equal(await signalled, 198 / 255); }
-  finally { clearTimeout(updateTimer); }
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.equal(editor.vibrancy, null);
+  assert.equal(editor.background, '#1E1E1E');
+  assert.equal(editor.webContents.css.size, 0);
+  atomicWrite(file, JSON.stringify({enabled:true,updatedAt:Date.now()}));
+  await new Promise(resolve=>setTimeout(resolve,1300));
+  assert.equal(editor.vibrancy, 'under-window');
   fs.unlinkSync(file);
   await new Promise(resolve=>setTimeout(resolve,1300));
-  assert.ok(Math.abs(editor.opacity-1)<0.002);
+  assert.equal(editor.vibrancy, null);
+  assert.equal(editor.background, '#1E1E1E');
   app.emit('will-quit');
   assert.equal(fs.existsSync(readyFile), false);
 });
 
-test('GlassIt keeps the chosen opacity through pause and repair without reloading the window', async t => {
+test('GlassIt keeps its state through pause and repair without reloading the window', async t => {
   if (process.platform !== 'darwin') return t.skip('macOS extension');
   const { createRequire } = require('node:module');
   const { runInNewContext } = require('node:vm');
@@ -232,7 +254,7 @@ test('GlassIt keeps the chosen opacity through pause and repair without reloadin
   await vscode.commands.executeCommand('glassitMac.enable');
   assert.match(messages.at(-1)[0], /press Cmd\+Q, and reopen VS Code/);
   await vscode.commands.executeCommand('glassitMac.controls');
-  assert.equal(menu[0].command, 'increase');
+  assert.equal(menu[0].command, 'disable');
 
   fs.writeFileSync(path.join(f.storage, READY_FILE), JSON.stringify({
     pid: process.pid, hash: hash(fs.readFileSync(f.source, 'utf8')),
@@ -257,7 +279,6 @@ test('GlassIt keeps the chosen opacity through pause and repair without reloadin
   assert.deepEqual(fs.readFileSync(f.file), bootstrap);
 
   // A new VS Code app replaces its main file and the previous process exits.
-  await vscode.commands.executeCommand('glassitMac.increase');
   const updated = 'console.log("new VS Code");\n';
   fs.writeFileSync(f.file, updated);
   fs.unlinkSync(path.join(f.storage, READY_FILE));
@@ -271,7 +292,7 @@ test('GlassIt keeps the chosen opacity through pause and repair without reloadin
   assert.match(messages.at(-1)[0], /press Cmd\+Q, and reopen VS Code/);
   assert.ok(!invoked.includes('workbench.action.quit'));
   assert.ok(!invoked.includes('workbench.action.reloadWindow'));
-  assert.equal(JSON.parse(fs.readFileSync(runtimeFile, 'utf8')).alpha, 233);
+  assert.equal(JSON.parse(fs.readFileSync(runtimeFile, 'utf8')).enabled, true);
   assert.match(fs.readFileSync(f.file, 'utf8'), /new VS Code/);
 });
 

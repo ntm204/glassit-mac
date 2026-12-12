@@ -1,6 +1,6 @@
 # GlassIt Mac
 
-Adjust the transparency of Visual Studio Code on macOS with three keyboard shortcuts. The effect applies to the entire window, including text and the integrated terminal.
+Give Visual Studio Code the native macOS glass look. Panels turn translucent and let your desktop blur through, while text, icons and code stay fully opaque and sharp.
 
 **Publisher:** [tuanminhit](https://marketplace.visualstudio.com/publishers/tuanminhit) · **Extension ID:** `tuanminhit.glassit-mac` · **License:** [MIT](LICENSE)
 
@@ -12,27 +12,30 @@ Adjust the transparency of Visual Studio Code on macOS with three keyboard short
 2. Click **Glass** in the status bar or run **GlassIt Mac: Open Controls**. Choose **Enable GlassIt Mac**.
 3. Save your work, quit VS Code with `⌘Q`, and reopen it once.
 
-## Controls
+## What turns to glass
 
-| Action | macOS shortcut |
+| Part of VS Code | Look |
 |---|---|
-| Make the window more transparent | `⌘ Option Z` |
-| Make the window more opaque | `⌘ Option C` |
-| Return to fully opaque | `⌘ Option X` |
+| Title bar, activity bar, status bar | Light tint of your theme colour over the glass |
+| Side bar, secondary side bar, tabs | A little more tint so lists stay easy to read |
+| Editor and panel (terminal, problems, output) | The most tint, so code reads as on a solid background |
+| Command palette, menus, hovers, suggestions, find, notifications | Frosted: they blur whatever is behind them inside the window |
 
-You can also adjust transparency from the **Glass** menu. Changes apply immediately after setup. **Turn off GlassIt Mac** pauses the effect. Use **Turn back on** to resume at your saved level.
+Only backgrounds change. Text, icons, borders and selection colours keep the exact colours of your theme. The glass follows macOS Light and Dark appearance, and the tint follows your VS Code theme.
 
-Opacity ranges from 80 to 255, where 255 is fully opaque. The starting value is 235 and each shortcut moves two points. Change `glassitMac.alpha` or `glassitMac.step` in VS Code Settings.
+There is nothing to tune. Use **Turn off GlassIt Mac** in the **Glass** menu to pause the effect and **Turn back on** to resume it.
+
+> Glass needs a light touch in themes that already use transparent colours. If a part looks too faint, tell us in an issue with the theme name.
 
 ## Updates and recovery
 
 - **Updating GlassIt Mac:** Use **Update** in the Extensions view and follow any **Restart Extensions** prompt. If the new release changes the runtime, GlassIt asks you to quit and reopen VS Code once.
-- **Updating VS Code:** If the app update removes GlassIt's loader, choose **Repair GlassIt Mac**, then quit and reopen VS Code. Your saved opacity is kept.
+- **Updating VS Code:** If the app update removes GlassIt's loader, choose **Repair GlassIt Mac**, then quit and reopen VS Code.
 - **Removing GlassIt Mac:** Turn it off, then choose **Remove GlassIt loader** to restore the verified original app file.
 
 ## What GlassIt Mac changes on your Mac
 
-GlassIt uses Electron's native window opacity. To reach it, **Enable** appends a small loader to `Visual Studio Code.app/Contents/Resources/app/out/main.js`. This needs write access to the app.
+GlassIt uses Electron's native macOS vibrancy and adds its styles to each VS Code window. To reach the window, **Enable** appends a small loader to `Visual Studio Code.app/Contents/Resources/app/out/main.js`. This needs write access to the app.
 
 - Before writing, GlassIt saves the original file and its checksum. **Remove GlassIt loader** restores those exact bytes.
 - Changing a file inside the app bundle breaks the app's code signature. VS Code keeps working, but macOS reports the signature as invalid (`codesign --verify` fails). macOS may show a warning, and Keychain may ask for your password again for items VS Code stores, such as account sign-ins.

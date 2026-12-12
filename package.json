@@ -1,8 +1,8 @@
 {
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
-  "description": "Keyboard controls for native Visual Studio Code window transparency on macOS.",
-  "version": "0.6.4",
+  "description": "Native macOS glass for Visual Studio Code: translucent panels with crisp, fully opaque text.",
+  "version": "0.7.0",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {
@@ -44,58 +44,11 @@
       {
         "command": "glassitMac.restore",
         "title": "GlassIt Mac: Disable and Restore App"
-      },
-      {
-        "command": "glassitMac.increase",
-        "title": "GlassIt Mac: Increase Transparency"
-      },
-      {
-        "command": "glassitMac.decrease",
-        "title": "GlassIt Mac: Decrease Transparency"
-      },
-      {
-        "command": "glassitMac.reset",
-        "title": "GlassIt Mac: Reset to Opaque"
-      }
-    ],
-    "keybindings": [
-      {
-        "command": "glassitMac.increase",
-        "key": "ctrl+alt+z",
-        "mac": "cmd+alt+z",
-        "when": "isMac"
-      },
-      {
-        "command": "glassitMac.decrease",
-        "key": "ctrl+alt+c",
-        "mac": "cmd+alt+c",
-        "when": "isMac"
-      },
-      {
-        "command": "glassitMac.reset",
-        "key": "ctrl+alt+x",
-        "mac": "cmd+alt+x",
-        "when": "isMac"
       }
     ],
     "configuration": {
       "title": "GlassIt Mac",
       "properties": {
-        "glassitMac.alpha": {
-          "type": "integer",
-          "default": 235,
-          "minimum": 80,
-          "maximum": 255,
-          "scope": "application",
-          "description": "Whole-window opacity: 255 is opaque. Text also becomes translucent."
-        },
-        "glassitMac.step": {
-          "type": "integer",
-          "default": 2,
-          "minimum": 1,
-          "maximum": 30,
-          "scope": "application"
-        },
         "glassitMac.showStatus": {
           "type": "boolean",
           "default": true,
@@ -120,18 +73,6 @@
         {
           "command": "glassitMac.restore",
           "when": "false"
-        },
-        {
-          "command": "glassitMac.increase",
-          "when": "false"
-        },
-        {
-          "command": "glassitMac.decrease",
-          "when": "false"
-        },
-        {
-          "command": "glassitMac.reset",
-          "when": "false"
         }
       ]
     }
@@ -141,9 +82,10 @@
   "author": "Tuan Minh",
   "keywords": [
     "macos",
-    "transparency",
-    "opacity",
     "glass",
+    "vibrancy",
+    "blur",
+    "transparency",
     "glassit"
   ],
   "galleryBanner": {

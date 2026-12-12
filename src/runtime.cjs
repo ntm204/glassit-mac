@@ -134,8 +134,10 @@ function start(configFile, electron = require('electron')) {
     }
     const record = { keys: new Set(), background: undefined, css, material };
     try { record.background = win.getBackgroundColor(); } catch {}
-    // A reload clears every inserted sheet, so forget the old keys and insert again.
-    record.reload = () => { record.keys.clear(); void insertCSS(win, record); };
+    // After a page load, insert the sheet again. Old keys are never forgotten here: the newest
+    // insert removes them (a no-op if the reload already dropped them), so no sheet is orphaned
+    // when the event fires without the page actually clearing its styles.
+    record.reload = () => { void insertCSS(win, record); };
     glassed.set(win, record);
     known.add(win);
     // Versions up to 0.6 faded the whole window; glass keeps the window itself at full opacity.

@@ -2,7 +2,7 @@
   "name": "glassit-mac",
   "displayName": "GlassIt Mac",
   "description": "Real macOS glass for VS Code: your desktop shows through, blurred, while text and code stay sharp.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "tuanminhit",
   "license": "MIT",
   "engines": {

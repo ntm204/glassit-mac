@@ -171,7 +171,8 @@ ${areas}
   ${thick('editor-background')}
 }
 .monaco-workbench .part.sidebar .monaco-tree-sticky-container, .monaco-workbench .part.sidebar .monaco-tree-sticky-row,
-.monaco-workbench .part.auxiliarybar .monaco-tree-sticky-container, .monaco-workbench .chat-sticky-progress {
+.monaco-workbench .part.auxiliarybar .monaco-tree-sticky-container,
+.monaco-workbench .chat-sticky-progress:not(.hidden):not(:empty) {
   ${thick('sideBar-background')}
 }
 
@@ -181,6 +182,11 @@ ${areas}
 .monaco-workbench .notifications-toasts .notification-toast, .monaco-workbench .notifications-center,
 .monaco-workbench .suggest-widget, .monaco-workbench .monaco-editor .find-widget,
 .monaco-workbench .monaco-editor .parameter-hints-widget {
+  ${blur(32)} ${edge}
+}
+/* Small toolbars that float over other content, such as the chat tip's previous/next bar. */
+.monaco-workbench .chat-tip-widget .chat-tip-toolbar > .monaco-toolbar {
+  ${sheet('editorWidget-background')}
   ${blur(32)} ${edge}
 }
 

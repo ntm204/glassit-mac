@@ -213,6 +213,10 @@ test('runtime glasses only workbench windows and restores them when config disap
   editor.webContents.emit('did-finish-load');
   await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(editor.webContents.css.size, 1);
+  // A load event that did not clear the page's styles must not leave an old sheet behind.
+  editor.webContents.emit('did-finish-load');
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(editor.webContents.css.size, 1, 'exactly one GlassIt sheet after any load event');
   // Turning off through the signal file restores the window right away.
   atomicWrite(file, JSON.stringify({enabled:false,updatedAt:Date.now()}));
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');

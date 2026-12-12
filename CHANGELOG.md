@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed a dark band above the chat input: the hidden chat progress header is no longer painted.
+- The chat tip's previous/next bar is now floating frosted glass with a light edge instead of a dark patch.
+- Fixed an old style sheet that could stay behind after a window load event, keeping a previous look until VS Code restarted.
+
 ## 1.0.0
 
 GlassIt Mac is now real macOS glass: your desktop shows through VS Code, blurred, while text, icons and code stay fully opaque.

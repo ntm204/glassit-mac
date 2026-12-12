@@ -7,42 +7,7 @@ const READY_FILE = 'runtime.ready.json';
 const VIBRANCY = 'under-window';
 const CLEAR = '#00000000';
 
-// Panels let the macOS glass show through, each keeping a light tint of its theme colour.
-// Only backgrounds change: text, icons and borders keep their full colour.
-const tint = (variable, percent) =>
-  `background-color: color-mix(in srgb, var(${variable}) ${percent}%, transparent) !important;`;
-const frosted = 'backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7);';
-const CSS = `
-html, body, .monaco-workbench, .monaco-workbench .part, .monaco-workbench .monaco-grid-view,
-.monaco-workbench .split-view-view, .monaco-workbench .pane-header, .monaco-workbench .composite.title,
-.monaco-workbench .part.sidebar .monaco-list, .monaco-workbench .part.sidebar .monaco-list-rows,
-.monaco-workbench .part.auxiliarybar .monaco-list, .monaco-workbench .part.auxiliarybar .monaco-list-rows,
-.monaco-workbench .part.panel .monaco-list, .monaco-workbench .part.panel .monaco-list-rows,
-.monaco-workbench .part.editor > .content, .monaco-workbench .editor-group-container,
-.monaco-workbench .tabs-container, .monaco-workbench .tab, .monaco-workbench .breadcrumbs-control,
-.monaco-workbench .monaco-editor, .monaco-workbench .monaco-editor-background, .monaco-workbench .monaco-editor .margin,
-.monaco-workbench .part.panel .terminal-outer-container, .monaco-workbench .part.panel .xterm,
-.monaco-workbench .part.panel .xterm-viewport {
-  background-color: transparent !important;
-}
-.monaco-workbench .part.titlebar { ${tint('--vscode-titleBar-activeBackground', 40)} }
-.monaco-workbench .part.titlebar.inactive { ${tint('--vscode-titleBar-inactiveBackground', 35)} }
-.monaco-workbench .part.activitybar { ${tint('--vscode-activityBar-background', 35)} }
-.monaco-workbench .part.sidebar { ${tint('--vscode-sideBar-background', 45)} }
-.monaco-workbench .part.auxiliarybar { ${tint('--vscode-sideBar-background', 45)} }
-.monaco-workbench .editor-group-container > .title { ${tint('--vscode-editorGroupHeader-tabsBackground', 40)} }
-.monaco-workbench .tab.active { ${tint('--vscode-tab-activeBackground', 55)} }
-.monaco-workbench .editor-group-container .editor-container { ${tint('--vscode-editor-background', 62)} }
-.monaco-workbench .monaco-editor .sticky-widget { ${tint('--vscode-editor-background', 88)} }
-.monaco-workbench .part.panel { ${tint('--vscode-panel-background', 58)} }
-.monaco-workbench .part.statusbar { ${tint('--vscode-statusBar-background', 45)} }
-.monaco-workbench .quick-input-widget, .monaco-workbench .monaco-menu-container .monaco-menu,
-.monaco-workbench .context-view .monaco-menu, .monaco-workbench .monaco-hover,
-.monaco-workbench .notifications-toasts .notification-toast, .monaco-workbench .notifications-center,
-.monaco-workbench .suggest-widget, .monaco-workbench .monaco-editor .find-widget {
-  ${tint('--vscode-editorWidget-background', 72)} ${frosted}
-}
-`;
+const CSS_FILE = 'glass.css';   // written by the extension; re-read on every change, no restart needed
 
 function readJSON(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return undefined; }
@@ -77,17 +42,30 @@ function start(configFile, electron = require('electron')) {
     return /^(file|vscode-file):/.test(url) && /\/workbench\/workbench\.html(?:[?#]|$)/.test(url);
   }
 
+  const cssFile = path.join(path.dirname(configFile), CSS_FILE);
+  const readCSS = () => { try { return fs.readFileSync(cssFile, 'utf8'); } catch { return ''; } };
+
   async function insertCSS(win, record) {
+    const css = record.css;
+    if (!css) return;
     try {
-      const key = await win.webContents.insertCSS(CSS, { cssOrigin: 'user' });
-      if (glassed.get(win) === record && !win.isDestroyed()) record.key = key;
-      else if (!win.isDestroyed()) await win.webContents.removeInsertedCSS(key);
+      const key = await win.webContents.insertCSS(css, { cssOrigin: 'user' });
+      if (glassed.get(win) === record && record.css === css && !win.isDestroyed()) {
+        const old = record.key;
+        record.key = key;
+        if (old && old !== key) await win.webContents.removeInsertedCSS(old);
+      } else if (!win.isDestroyed()) await win.webContents.removeInsertedCSS(key);
     } catch (error) { report(error); }
   }
 
-  function glassOn(win) {
-    if (glassed.has(win)) return;
-    const record = { key: undefined, background: undefined };
+  function glassOn(win, css) {
+    const existing = glassed.get(win);
+    if (existing) {
+      // Styles changed: swap them in place, without touching the window.
+      if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
+      return;
+    }
+    const record = { key: undefined, background: undefined, css };
     try { record.background = win.getBackgroundColor(); } catch {}
     record.reload = () => { void insertCSS(win, record); };
     glassed.set(win, record);
@@ -115,10 +93,11 @@ function start(configFile, electron = require('electron')) {
   function apply() {
     if (closed) return;
     const glass = desiredGlass(readJSON(configFile));
+    const css = glass ? readCSS() : '';
     for (const win of BrowserWindow.getAllWindows()) {
       try {
         if (!workbench(win)) continue;
-        if (glass) glassOn(win); else glassOff(win);
+        if (glass) glassOn(win, css); else glassOff(win);
       } catch (error) { report(error); }
     }
   }
@@ -175,4 +154,4 @@ function start(configFile, electron = require('electron')) {
     });
   }).catch(report);
 }
-module.exports = { desiredGlass, start, CSS, SIGNAL_FILE, READY_FILE };
+module.exports = { desiredGlass, start, CSS_FILE, SIGNAL_FILE, READY_FILE };

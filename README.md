@@ -16,10 +16,11 @@ Give Visual Studio Code the native macOS glass look. Panels turn translucent and
 
 | Part of VS Code | Look |
 |---|---|
-| Title bar, activity bar, status bar | Light tint of your theme colour over the glass |
-| Side bar, secondary side bar, tabs | A little more tint so lists stay easy to read |
-| Editor and panel (terminal, problems, output) | The most tint, so code reads as on a solid background |
+| Title bar, activity bar, side bars, tabs, status bar | Glass with a thin tint of your theme colour |
+| Editor and panel (terminal, problems, output) | Glass with a slightly stronger tint for long reading |
 | Command palette, menus, hovers, suggestions, find, notifications | Frosted: they blur whatever is behind them inside the window |
+
+While glass is on, the terminal draws without GPU acceleration (`terminal.integrated.gpuAcceleration` is set to `off`) so its background can be clear. GlassIt gives your previous value back when you turn glass off, unless you changed it yourself in the meantime.
 
 Only backgrounds change. Text, icons, borders and selection colours keep the exact colours of your theme. The glass follows macOS Light and Dark appearance, and the tint follows your VS Code theme.
 

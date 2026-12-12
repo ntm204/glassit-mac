@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { install, remove, START } = require('../src/patcher.cjs');
-const { desiredGlass, CSS } = require('../src/runtime.cjs');
+const { desiredGlass, CSS_FILE } = require('../src/runtime.cjs');
+const { CSS } = require('../src/styles.cjs');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glassit-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -112,6 +113,8 @@ test('glass styles change backgrounds only, never text or whole-window opacity',
   assert.doesNotMatch(CSS, /filter:\s*(opacity|blur)[^;]*;[^}]*\.monaco-editor\s*\{/);
   for (const part of ['titlebar','activitybar','sidebar','auxiliarybar','panel','statusbar'])
     assert.match(CSS, new RegExp(`\\.part\\.${part}\\b`));
+  for (const clear of ['.xterm-viewport', '.monaco-editor-background', '.monaco-workbench .tab'])
+    assert.ok(CSS.includes(clear), clear);
 });
 
 test('public publisher adopts the exact old local patch and restores cleanly', t => {
@@ -142,6 +145,7 @@ test('runtime glasses only workbench windows and restores them when config disap
   const { atomicWrite } = require('../src/patcher.cjs');
   const f=fixture(t), file=path.join(f.app,'state.json');
   fs.writeFileSync(file,JSON.stringify({enabled:true,updatedAt:Date.now()}));
+  fs.writeFileSync(path.join(f.app, CSS_FILE), 'body{background:transparent}');
   const app=new EventEmitter(); app.whenReady=()=>Promise.resolve();
   const makeWindow = url => {
     const contents = new EventEmitter();
@@ -166,6 +170,12 @@ test('runtime glasses only workbench windows and restores them when config disap
   assert.equal(editor.background, '#00000000');
   assert.equal(editor.opacity, 1, 'opacity from older builds is cleared');
   assert.equal(editor.webContents.css.size, 1);
+  assert.equal([...editor.webContents.css.values()][0], 'body{background:transparent}');
+  // New styles are swapped in place on the next signal, without a restart.
+  fs.writeFileSync(path.join(f.app, CSS_FILE), 'body{background:red}');
+  fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.deepEqual([...editor.webContents.css.values()], ['body{background:red}']);
   assert.equal(devtools.vibrancy, null);
   assert.equal(devtools.webContents.css.size, 0);
   // A window reload drops inserted CSS; GlassIt adds it again.
@@ -203,13 +213,15 @@ test('GlassIt keeps its state through pause and repair without reloading the win
   const messages = [];
   let menu;
   let nextChoice;
+  let terminalSetting = 'auto';
   const vscode = {
     env: { appRoot: f.app },
     StatusBarAlignment: { Right: 2 },
     ConfigurationTarget: { Global: 1 },
     extensions: { getExtension() {} },
     workspace: {
-      getConfiguration: () => ({ get: (_key, value) => value }),
+      getConfiguration: () => ({ get: (_key, value) => value, inspect: () => ({ globalValue: terminalSetting }),
+        update: async (_key, value) => { terminalSetting = value; } }),
       onDidChangeConfiguration() {},
     },
     window: {
@@ -253,6 +265,8 @@ test('GlassIt keeps its state through pause and repair without reloading the win
   assert.equal(menu[0].label, 'Enable GlassIt Mac');
   await vscode.commands.executeCommand('glassitMac.enable');
   assert.match(messages.at(-1)[0], /press Cmd\+Q, and reopen VS Code/);
+  assert.equal(terminalSetting, 'off', 'terminal draws without GPU so glass shows through');
+  assert.equal(fs.readFileSync(path.join(f.storage, CSS_FILE), 'utf8'), CSS);
   await vscode.commands.executeCommand('glassitMac.controls');
   assert.equal(menu[0].command, 'disable');
 
@@ -306,4 +320,29 @@ test('removes files left by older versions and keeps everything else', t => {
   assert.deepEqual(removeLegacyFiles(storage).sort(), [...LEGACY_FILES].sort());
   assert.deepEqual(fs.readdirSync(storage).sort(), ['runtime.json', 'surface-rules.json.d']);
   assert.deepEqual(removeLegacyFiles(storage), []);
+});
+
+test('terminal renderer is borrowed while glass is on and returned exactly', async t => {
+  const { takeRenderer, releaseRenderer } = require('../src/terminal.cjs');
+  const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'glassit-term-'));
+  t.after(() => fs.rmSync(storage, { recursive: true, force: true }));
+  let globalValue;
+  const config = { inspect: () => ({ globalValue }), update: async (_k, v) => { globalValue = v; } };
+  // Unset before: set to off, then unset again.
+  assert.equal(await takeRenderer(storage, config, 1), true);
+  assert.equal(globalValue, 'off');
+  assert.equal(await takeRenderer(storage, config, 1), false);
+  assert.equal(await releaseRenderer(storage, config, 1), true);
+  assert.equal(globalValue, undefined);
+  // The user's own 'off' is never taken or changed.
+  globalValue = 'off';
+  assert.equal(await takeRenderer(storage, config, 1), false);
+  assert.equal(await releaseRenderer(storage, config, 1), false);
+  assert.equal(globalValue, 'off');
+  // If the user changes it while glass is on, GlassIt leaves their choice alone.
+  globalValue = 'on';
+  await takeRenderer(storage, config, 1);
+  globalValue = 'auto';
+  assert.equal(await releaseRenderer(storage, config, 1), false);
+  assert.equal(globalValue, 'auto');
 });

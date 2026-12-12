@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Full glass: the whole window is one sheet of glass with a thin tint of your theme. Text stays fully opaque.
+- The terminal is now glass too. While glass is on, GlassIt sets `terminal.integrated.gpuAcceleration` to `off` and gives your previous value back when you turn glass off.
+- Style updates apply without restarting VS Code.
+
 ## 0.7.0
 
 - New look: native macOS glass (vibrancy) behind VS Code. Panels are translucent; text, icons and code stay fully opaque.

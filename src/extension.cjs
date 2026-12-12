@@ -2,9 +2,10 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const patcher = require('./patcher.cjs');
-const { restoreRenderer } = require('./terminal.cjs');
+const { restoreRenderer, takeRenderer, releaseRenderer } = require('./terminal.cjs');
+const { CSS } = require('./styles.cjs');
 const { removeLegacyFiles } = require('./legacy.cjs');
-const { READY_FILE, SIGNAL_FILE } = require('./runtime.cjs');
+const { READY_FILE, SIGNAL_FILE, CSS_FILE } = require('./runtime.cjs');
 
 let heartbeat;
 
@@ -21,6 +22,14 @@ function activate(context) {
   const output = vscode.window.createOutputChannel('GlassIt Mac');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 10);
   status.command = 'glassitMac.controls';
+  const terminalConfig = () => vscode.workspace.getConfiguration('terminal.integrated');
+  const terminalTarget = vscode.ConfigurationTarget.Global;
+  // The runtime re-reads this file on every signal, so style updates need no restart.
+  const writeStyles = () => {
+    const file = path.join(storage, CSS_FILE);
+    try { if (fs.readFileSync(file, 'utf8') === CSS) return; } catch {}
+    patcher.atomicWrite(file, CSS);
+  };
   const signal = () => {
     try { fs.writeFileSync(signalFile, '1', { mode: 0o600 }); }
     catch (error) { output.appendLine(`Runtime signal: ${error.message}`); }
@@ -103,9 +112,11 @@ function activate(context) {
     const found = conflicts.find(id => vscode.extensions.getExtension(id));
     if (found) throw new Error(`Disable and uninstall ${found} before enabling GlassIt Mac.`);
     patcher.install(vscode.env.appRoot, storage, runtimeSource);
+    writeStyles();
     enabled = true;
     await context.globalState.update('enabled', true);
     write({ enabled: true, repairNeeded: false });
+    await takeRenderer(storage, terminalConfig(), terminalTarget);
   };
   const tellToReopen = () => inviteRestart('Save your work, press Cmd+Q, and reopen VS Code once to load GlassIt Mac.');
   register('enable', async () => {
@@ -120,6 +131,7 @@ function activate(context) {
     enabled = false;
     write({ enabled: false, repairNeeded: false });
     await context.globalState.update('enabled', false);
+    await releaseRenderer(storage, terminalConfig(), terminalTarget);
   };
   register('disable', async () => {
     await turnOff();
@@ -156,13 +168,17 @@ function activate(context) {
   if (read().repairNeeded) {
     inviteRestart('GlassIt Mac needs to restore transparency after its loader was removed.', 'Repair GlassIt Mac', 'repair');
   }
+  try { writeStyles(); } catch (error) { output.appendLine(`Could not write glass styles: ${error.message}`); }
   safe(write)();
   try {
     const removed = removeLegacyFiles(storage);
     if (removed.length) output.appendLine(`Removed files from older versions: ${removed.join(', ')}`);
   } catch (error) { output.appendLine(`Could not remove old files: ${error.message}`); }
-  void restoreRenderer(storage, vscode.workspace.getConfiguration('terminal.integrated'), vscode.ConfigurationTarget.Global)
-    .catch(error => output.appendLine(`Could not restore the old terminal setting: ${error.message}`));
+  // Old builds' terminal setting first, then take the renderer for glass, in that order.
+  void restoreRenderer(storage, terminalConfig(), terminalTarget)
+    .catch(error => output.appendLine(`Could not restore the old terminal setting: ${error.message}`))
+    .then(() => read().enabled ? takeRenderer(storage, terminalConfig(), terminalTarget) : undefined)
+    .catch(error => output.appendLine(`Could not prepare the terminal for glass: ${error.message}`));
   heartbeat = setInterval(() => safe(write)(), 10000);
   context.subscriptions.push({ dispose() {
     clearInterval(heartbeat);

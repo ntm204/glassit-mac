@@ -111,10 +111,13 @@ test('runtime turns glass off for stale, disabled, corrupt, or future config', (
 test('glass styles change backgrounds only, never text or whole-window opacity', () => {
   assert.doesNotMatch(CSS, /(^|[;{\s])(opacity|color)\s*:/m);
   assert.doesNotMatch(CSS, /filter:\s*(opacity|blur)[^;]*;[^}]*\.monaco-editor\s*\{/);
-  for (const part of ['titlebar','activitybar','sidebar','auxiliarybar','panel','statusbar'])
-    assert.match(CSS, new RegExp(`\\.part\\.${part}\\b`));
-  for (const clear of ['.xterm-viewport', '.monaco-editor-background', '.monaco-workbench .tab'])
-    assert.ok(CSS.includes(clear), clear);
+  // Every large surface turns to glass through its theme variable, however deeply it is nested.
+  for (const key of ['titleBar-activeBackground','activityBar-background','sideBar-background',
+    'auxiliaryBar-background','editor-background','panel-background','terminal-background','statusBar-background'])
+    assert.match(CSS, new RegExp(`--vscode-${key}: (color-mix|transparent)`), key);
+  // The saved copy never refers to itself (a self-reference would make the variable invalid).
+  assert.doesNotMatch(CSS, /--vscode-([\w-]+):[^;]*var\(--vscode-\1\)/);
+  for (const clear of ['.xterm-viewport', '.terminal-wrapper']) assert.ok(CSS.includes(clear), clear);
 });
 
 test('public publisher adopts the exact old local patch and restores cleanly', t => {
@@ -178,6 +181,13 @@ test('runtime glasses only workbench windows and restores them when config disap
   assert.deepEqual([...editor.webContents.css.values()], ['body{background:red}']);
   assert.equal(devtools.vibrancy, null);
   assert.equal(devtools.webContents.css.size, 0);
+  // VS Code repaints the window background on layout changes; glass must survive it.
+  editor.setBackgroundColor('#252526');
+  assert.equal(editor.background, '#00000000');
+  // Anything else that makes the window opaque is corrected within a second.
+  editor.background = '#333333';
+  await new Promise(resolve=>setTimeout(resolve,1200));
+  assert.equal(editor.background, '#00000000');
   // A window reload drops inserted CSS; GlassIt adds it again.
   editor.webContents.css.clear();
   editor.webContents.emit('did-finish-load');
@@ -188,8 +198,10 @@ test('runtime glasses only workbench windows and restores them when config disap
   fs.writeFileSync(path.join(f.app, SIGNAL_FILE), '1');
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(editor.vibrancy, null);
-  assert.equal(editor.background, '#1E1E1E');
+  assert.equal(editor.background, '#252526', 'the colour VS Code last asked for comes back');
   assert.equal(editor.webContents.css.size, 0);
+  editor.setBackgroundColor('#1E1E1E');
+  assert.equal(editor.background, '#1E1E1E', 'VS Code controls the background again when glass is off');
   atomicWrite(file, JSON.stringify({enabled:true,updatedAt:Date.now()}));
   await new Promise(resolve=>setTimeout(resolve,1300));
   assert.equal(editor.vibrancy, 'under-window');

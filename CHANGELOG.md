@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Glass no longer disappears when you open or close the terminal or a panel. VS Code repaints the window background on layout changes; GlassIt now keeps it clear and restores VS Code's colour when you turn glass off.
+- Glass reaches every part that uses the theme's background colours, including the Chat view and nested lists.
+
 ## 0.7.1
 
 - Full glass: the whole window is one sheet of glass with a thin tint of your theme. Text stays fully opaque.

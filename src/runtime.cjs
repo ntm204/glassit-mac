@@ -61,6 +61,13 @@ function start(configFile, electron = require('electron')) {
   function glassOn(win, css) {
     const existing = glassed.get(win);
     if (existing) {
+      // Safety net: if anything else made the window opaque again, clear it once more.
+      try {
+        if (String(win.getBackgroundColor()).toLowerCase() !== CLEAR) {
+          win.setVibrancy(VIBRANCY);
+          existing.setBackgroundColor.call(win, CLEAR);
+        }
+      } catch (error) { report(error); }
       // Styles changed: swap them in place, without touching the window.
       if (existing.css !== css) { existing.css = css; void insertCSS(win, existing); }
       return;
@@ -72,8 +79,17 @@ function start(configFile, electron = require('electron')) {
     known.add(win);
     // Builds up to 0.6.x faded the whole window; glass keeps the window itself opaque.
     try { if (win.getOpacity() < 1) win.setOpacity(1); } catch {}
+    // VS Code repaints the window background whenever its layout changes (opening the
+    // terminal, toggling a panel). While glass is on, keep the window clear and remember
+    // the colour VS Code asked for, so turning glass off restores exactly that.
+    record.ownSetter = Object.prototype.hasOwnProperty.call(win, 'setBackgroundColor');
+    record.setBackgroundColor = win.setBackgroundColor;
+    win.setBackgroundColor = function (color) {
+      if (glassed.get(win) === record) { record.background = color; return; }
+      return record.setBackgroundColor.call(this, color);
+    };
     win.setVibrancy(VIBRANCY);
-    win.setBackgroundColor(CLEAR);
+    record.setBackgroundColor.call(win, CLEAR);
     win.webContents.on('did-finish-load', record.reload);
     void insertCSS(win, record);
   }
@@ -86,6 +102,8 @@ function start(configFile, electron = require('electron')) {
     if (win.isDestroyed()) return;
     win.webContents.removeListener('did-finish-load', record.reload);
     if (record.key) win.webContents.removeInsertedCSS(record.key).catch(report);
+    if (record.ownSetter) win.setBackgroundColor = record.setBackgroundColor;
+    else delete win.setBackgroundColor;
     win.setVibrancy(null);
     if (record.background) win.setBackgroundColor(record.background);
   }

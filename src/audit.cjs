@@ -32,13 +32,30 @@ const AUDIT = `(() => {
       const image = cs.backgroundImage !== 'none' && !cs.backgroundImage.startsWith('url(');
       if (a < 0.35 && !image) continue;
       const key = label(el);
-      const g = groups.get(key) || { key, count: 0, area: 0, color: cs.backgroundColor, sample: pathOf(el) };
+      const g = groups.get(key) || { key, count: 0, area: 0, color: cs.backgroundColor, image: image ? cs.backgroundImage.slice(0, 60) : null, imageSize: image ? cs.backgroundSize.slice(0, 80) : null, sample: pathOf(el) };
       g.count++; g.area += area; groups.set(key, g);
     }
   };
   visit(document);
   const solid = [...groups.values()].sort((x, y) => y.area - x.area).slice(0, 80);
-  return { viewport: innerWidth + 'x' + innerHeight, solid, canvases, frames };
+  // Every theme variable that any stylesheet uses as a background, visible or not.
+  const vars = new Map();
+  const scan = rules => { for (const rule of rules) {
+    if (rule.cssRules) scan(rule.cssRules);
+    const st = rule.style; if (!st) continue;
+    for (const prop of ['background-color', 'background', 'background-image']) {
+      const v = st.getPropertyValue(prop); if (!v) continue;
+      for (const m of v.matchAll(/var\\((--vscode-[\\w-]+)/g)) {
+        const e = vars.get(m[1]) || { name: m[1], count: 0, sample: rule.selectorText?.slice(0, 90) };
+        e.count++; vars.set(m[1], e);
+      }
+    }
+  } };
+  for (const sheet of document.styleSheets) { try { scan(sheet.cssRules); } catch {} }
+  const root = getComputedStyle(document.querySelector('.monaco-workbench'));
+  const backgroundVars = [...vars.values()].sort((x, y) => y.count - x.count)
+    .map(v => ({ ...v, value: root.getPropertyValue(v.name).trim() }));
+  return { viewport: innerWidth + 'x' + innerHeight, solid, canvases, frames, backgroundVars };
 })()`;
 
 module.exports = { AUDIT };

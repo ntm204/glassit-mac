@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.6
+
+- Glass covers the whole window, from a scan of every VS Code stylesheet: Settings, Keyboard Shortcuts, Chat, Peek, notebooks, output and terminal included.
+- Each area gets one even tint; nested layers no longer stack into darker patches.
+- Input boxes (search, chat, dropdowns) and floating layers (menus, hovers, suggestions) are frosted with a stronger tint.
+- Selections, hovers, buttons, badges, diff and git colours are left unchanged.
+
 ## 0.7.5
 
 - Diagnostics scan the whole window and list every part that still paints a solid background.
